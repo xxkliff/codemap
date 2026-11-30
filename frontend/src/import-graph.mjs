@@ -1,6 +1,7 @@
 import cytoscape from '../../codemap/static/vendor/cytoscape.esm.min.mjs';
 import { fileRole, plural, readingOrder, ROLES } from '../../codemap/static/dependency-layers.mjs';
 import { importScope, layoutImports, routeImports } from '../../codemap/static/graph-layout.mjs';
+import { filterGraph } from './graph-filters.js';
 
 function graphStyle(canvas) {
   const colors = getComputedStyle(canvas);
@@ -8,7 +9,7 @@ function graphStyle(canvas) {
   const mono = token('--mono').split(',')[0].replaceAll("'", '');
   return [
     {
-      selector: 'node',
+      selector: 'node.file-node',
       style: {
         shape: 'round-rectangle', width: 'data(width)', height: 'data(height)',
         label: 'data(label)', color: token('--ink'), 'font-family': mono, 'font-size': 14,
@@ -17,10 +18,25 @@ function graphStyle(canvas) {
         'background-color': token('--selected'), 'border-color': token('--accent'), 'border-width': 1.5,
       },
     },
+    {
+      selector: 'node.directory',
+      style: {
+        shape: 'round-rectangle', padding: 12, 'compound-sizing-wrt-labels': 'exclude',
+        'background-color': token('--toolbar'), 'background-opacity': .65,
+        'border-color': token('--line'), 'border-width': 1,
+        label: 'data(label)', color: token('--muted'), 'font-family': mono, 'font-size': 11,
+        'text-valign': 'top', 'text-margin-y': -2, 'text-wrap': 'ellipsis', 'text-max-width': 175,
+        'min-zoomed-font-size': 7, events: 'no',
+      },
+    },
     ...Object.keys(ROLES).map((role) => ({
       selector: 'node.role-' + role,
       style: { 'background-color': token('--role-' + role + '-bg', token('--selected')), 'border-color': token('--role-' + role, token('--accent')) },
     })),
+    {
+      selector: 'node.is-hovered',
+      style: { 'border-color': token('--accent'), 'border-width': 3, 'z-index': 2 },
+    },
     {
       selector: 'node.is-focused',
       style: {
@@ -40,6 +56,10 @@ function graphStyle(canvas) {
     {
       selector: 'edge.is-related',
       style: { width: 2.5, 'line-color': token('--accent'), 'target-arrow-color': token('--accent') },
+    },
+    {
+      selector: 'edge.is-hovered',
+      style: { width: 3.25, 'line-color': token('--accent'), 'target-arrow-color': token('--accent'), 'z-index': 3 },
     },
     {
       selector: 'edge.is-routed',
@@ -64,6 +84,7 @@ function graphStyle(canvas) {
 }
 
 const base = (path) => path.split('/').at(-1);
+const directory = (path) => path.slice(0, Math.max(0, path.lastIndexOf('/')));
 const files = (count) => `${count} ${plural(count, 'файл', 'файла', 'файлов')}`;
 const links = (count) => `${count} ${plural(count, 'связь', 'связи', 'связей')}`;
 
@@ -81,16 +102,35 @@ function edgeLabel(names) {
 
 function createKey(roles) {
   const key = element('ul', 'graph-key');
+  key.setAttribute('aria-label', 'Легенда графа');
+  key.append(element('li', 'graph-key-item', '→ Импортирует'));
+  const shortNames = { middle: 'Модуль', alone: 'Изолированный' };
   for (const role of roles) {
     const item = element('li', 'graph-key-item');
-    const name = element('span', 'graph-key-name');
     const swatch = element('i', 'graph-swatch role-' + role);
     swatch.setAttribute('aria-hidden', 'true');
-    name.append(swatch, ROLES[role].title);
-    item.append(name, element('span', 'graph-key-hint', ROLES[role].hint));
+    item.title = ROLES[role].hint;
+    item.append(swatch, shortNames[role] ?? ROLES[role].title);
     key.append(item);
   }
   return key;
+}
+
+function directoryGroups(paths, positions, layered, direction) {
+  const groups = new Map();
+  const parents = new Map();
+  for (const path of paths) {
+    const folder = directory(path);
+    // Split frames by layer so a directory spanning multiple layers cannot cover unrelated nodes.
+    const rank = layered ? positions.get(path)[direction === 'vertical' ? 'y' : 'x'] : '';
+    const group = JSON.stringify([folder, rank]);
+    const id = `directory:${group}/`;
+    if (!groups.has(group)) groups.set(group, {
+      group: 'nodes', classes: 'directory', data: { id, label: folder || 'Корень' },
+    });
+    parents.set(path, id);
+  }
+  return { folders: [...groups.values()], parents };
 }
 
 export function renderImportGraph(view, { nodes, edges }, {
@@ -101,14 +141,20 @@ export function renderImportGraph(view, { nodes, edges }, {
   const picker = controls.elements.file;
   const query = controls.elements['graph-query'];
   const layout = controls.elements.layout;
+  const direction = controls.elements.direction;
+  const depthSelect = controls.elements.depth;
+  const tests = controls.elements.tests;
+  const isolated = controls.elements.isolated;
+  const directories = controls.elements.directories;
+  const order = controls.elements.readingOrder;
   const open = controls.querySelector('button[type="submit"]');
   const fitButton = view.querySelector('.graph-fit');
   const zoomIn = view.querySelector('.graph-zoom-in');
   const zoomOut = view.querySelector('.graph-zoom-out');
+  const zoomLevel = view.querySelector('.graph-zoom-level');
   const status = view.querySelector('.graph-selection-status');
   const summary = view.querySelector('.graph-scope-summary');
-  const depthButtons = Array.from(view.querySelectorAll('[data-graph-depth]'));
-  const orderButton = view.querySelector('.graph-order');
+  const keySlot = view.querySelector('.graph-key-slot');
   const listeners = new AbortController();
   const { signal } = listeners;
 
@@ -120,18 +166,11 @@ export function renderImportGraph(view, { nodes, edges }, {
     imports.get(source).add(target);
   }
   const roles = new Map(paths.map((path) => [path, fileRole(path, importers.get(path).size, imports.get(path).size)]));
-  const usedRoles = new Set(roles.values());
-  const key = createKey(Object.keys(ROLES).filter((role) => usedRoles.has(role)));
-  view.querySelector('.graph-key-slot')?.replaceChildren(key);
   const readingNumbers = new Map(readingOrder(paths, edges).map((path, index) => [path, index + 1]));
-  let showNumbers = Boolean(orderButton) && readingNumbers.size > 1;
-  if (orderButton) {
-    orderButton.hidden = readingNumbers.size < 2;
-    orderButton.setAttribute('aria-pressed', String(showNumbers));
-  }
+  order.closest('label').hidden = readingNumbers.size < 2;
 
   const nodeLabel = (path) => {
-    const number = showNumbers ? readingNumbers.get(path) : undefined;
+    const number = order.checked && readingNumbers.size > 1 ? readingNumbers.get(path) : undefined;
     return number ? `${number} · ${base(path)}` : base(path);
   };
   const weight = ({ path, rank }) => rank ?? importers.get(path).size;
@@ -143,7 +182,7 @@ export function renderImportGraph(view, { nodes, edges }, {
     const ratio = maxWeight > minWeight ? Math.sqrt((weight(node) - minWeight) / (maxWeight - minWeight)) : 0;
     return [path, {
       group: 'nodes',
-      classes: 'role-' + roles.get(path),
+      classes: 'file-node role-' + roles.get(path),
       data: { id: path, url, width: 164 + ratio * 40, height: 48 + ratio * 10 },
     }];
   }));
@@ -166,17 +205,23 @@ export function renderImportGraph(view, { nodes, edges }, {
   themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
   matchMedia('(prefers-contrast: more)').addEventListener('change', recolor, { signal });
 
-  const cose = { name: 'cose', animate: false, fit: false, componentSpacing: 54, idealEdgeLength: 104 };
+  const cose = { name: 'cose', animate: false, fit: false, componentSpacing: 58, idealEdgeLength: 140 };
   let path = nodeElements.has(initialPath) ? initialPath : '';
-  let depth = 1;
+  let depth = layout.value === 'cose' ? 'all' : 1;
   let pickedEdge = null;
   let centerPath = '';
   let scope;
-  let fullGraph;
-  let layeredPositions;
+  let focus = '';
+  let candidates = paths;
   let freePositions;
   let pendingFit = true;
   let viewport;
+  let hovered = graph.collection();
+  const percent = new Intl.NumberFormat('ru-RU', { style: 'percent', maximumFractionDigits: 1 });
+
+  function updateZoom() {
+    zoomLevel.textContent = percent.format(graph.zoom());
+  }
 
   function resize() {
     const { clientWidth: width, clientHeight: height } = canvas;
@@ -193,25 +238,33 @@ export function renderImportGraph(view, { nodes, edges }, {
   }
 
   function fit(initial = false) {
-    if (!canvas.clientWidth || !canvas.clientHeight || !graph.nodes().length) return;
+    if (!canvas.clientWidth || !canvas.clientHeight || !graph.nodes('.file-node').length) return;
+    if (initial && focus) {
+      const selected = graph.getElementById(focus);
+      const { x, y } = selected.position();
+      const { x1, y1, x2, y2 } = graph.elements().boundingBox();
+      const horizontal = 2 * Math.max(x - x1, x2 - x, 1);
+      const vertical = 2 * Math.max(y - y1, y2 - y, 1);
+      const level = Math.min(1.15, (canvas.clientWidth - 52) / horizontal, (canvas.clientHeight - 52) / vertical);
+      graph.zoom(Math.max(.55, level));
+      graph.center(selected);
+      return;
+    }
     graph.fit(graph.elements(), 30);
-    const selected = graph.getElementById(path);
     if (graph.zoom() > 1.15) {
       graph.zoom(1.15);
       graph.center();
-    } else if (initial && path && depth !== 'all' && graph.zoom() < .72) {
-      graph.zoom(.72);
-      graph.center(selected);
     }
   }
 
   function updatePicker() {
     const search = query.value.trim().toLowerCase();
-    const matches = paths.filter((candidate) => candidate.toLowerCase().includes(search));
+    const matches = candidates.filter((candidate) => candidate.toLowerCase().includes(search));
     picker.replaceChildren(new Option(matches.length ? 'Выберите файл' : 'Файлы не найдены', ''),
       ...matches.map((candidate) => new Option(candidate, candidate)));
     picker.disabled = !matches.length;
     picker.value = matches.includes(path) ? path : '';
+    open.disabled = !picker.value;
     return matches;
   }
 
@@ -242,51 +295,66 @@ export function renderImportGraph(view, { nodes, edges }, {
     updateStatus();
   }
 
-  function placeNodes() {
-    const graphNodes = graph.nodes();
-    const layered = layout.value === 'layers';
-    graph.edges('[route]').toggleClass('is-routed', layered);
-    if (layered) {
-      graphNodes.ungrabify().positions((node) => layeredPositions.get(node.id()));
-    } else {
-      graphNodes.grabify();
-      if (freePositions) graphNodes.positions((node) => freePositions.get(node.id()));
-      else if (graphNodes.length > 1) graph.layout(cose).run();
-    }
+  function clearHover() {
+    hovered.removeClass('is-hovered');
+    hovered = graph.collection();
+    canvas.style.cursor = '';
+    canvas.removeAttribute('title');
   }
 
-  function showScope() {
-    const activeDepth = path ? depth : 'all';
-    const showAll = activeDepth === 'all';
-    const next = importScope(paths, edges, path, activeDepth);
+  function rebuildGraph({ keepFreePositions }) {
+    const layered = layout.value === 'layers';
+    const options = {
+      focus, direction: direction.value, groupByDirectory: directories.checked,
+      viewportWidth: canvas.clientWidth || viewport?.width,
+      viewportHeight: canvas.clientHeight || viewport?.height,
+    };
+    const positions = layoutImports(scope.paths, scope.edges, options);
+    const routes = layered
+      ? routeImports(positions, scope.edges, (candidate) => nodeElements.get(candidate).data, options)
+      : new Map();
+    const grouping = directories.checked
+      ? directoryGroups(scope.paths, positions, layered, direction.value)
+      : null;
+    const previousEdge = pickedEdge;
+    pickedEdge = null;
+    if (!keepFreePositions) freePositions = null;
+    graph.batch(() => {
+      clearHover();
+      graph.elements().remove();
+      if (grouping) graph.add(grouping.folders);
+      graph.add(scope.paths.map((candidate) => {
+        const definition = nodeElements.get(candidate);
+        return {
+          ...definition,
+          data: { ...definition.data, label: nodeLabel(candidate), parent: grouping?.parents.get(candidate) },
+          position: { ...((!layered && freePositions?.get(candidate)) || positions.get(candidate)) },
+        };
+      }));
+      graph.add(scope.edges.map((edge) => {
+        const definition = edgeElements.get(edge);
+        const route = routes.get(edge);
+        return route ? { ...definition, classes: 'is-routed', data: { ...definition.data, route } } : definition;
+      }));
+      if (layered) graph.nodes().ungrabify();
+    });
+    if (!layered && !freePositions && scope.paths.length > 1) graph.layout(cose).run();
+    setEdge(previousEdge);
+    if (previousEdge && !pickedEdge) onEdgeSelect?.(null);
+    pendingFit = true;
+  }
+
+  function showScope({ relayout = false, keepFreePositions = false } = {}) {
+    const nextFocus = path && depth !== 'all' ? path : '';
+    const filtered = filterGraph(paths, edges, path, { showTests: tests.checked, showIsolated: isolated.checked, roles });
+    candidates = filtered.paths;
+    const next = importScope(filtered.paths, filtered.edges, nextFocus, depth);
     const scopeChanged = !scope || next.paths.length !== scope.paths.length ||
       next.paths.some((candidate, index) => candidate !== scope.paths[index]);
-    if (showAll !== fullGraph) pendingFit = true;
-    fullGraph = showAll;
+    relayout ||= scopeChanged || focus !== nextFocus;
+    focus = nextFocus;
     scope = next;
-    if (scopeChanged) {
-      layeredPositions = layoutImports(scope.paths, scope.edges);
-      const routes = routeImports(layeredPositions, scope.edges, (candidate) => nodeElements.get(candidate).data);
-      freePositions = null;
-      graph.batch(() => {
-        graph.elements().remove();
-        graph.add(scope.paths.map((candidate) => {
-          const definition = nodeElements.get(candidate);
-          return {
-            ...definition,
-            data: { ...definition.data, label: nodeLabel(candidate) },
-            position: { ...layeredPositions.get(candidate) },
-          };
-        }));
-        graph.add(scope.edges.map((edge) => {
-          const definition = edgeElements.get(edge);
-          const route = routes.get(edge);
-          return route ? { ...definition, data: { ...definition.data, route } } : definition;
-        }));
-      });
-      placeNodes();
-      pendingFit = true;
-    }
+    if (relayout) rebuildGraph({ keepFreePositions: keepFreePositions && !scopeChanged });
 
     const selected = graph.getElementById(path);
     graph.batch(() => {
@@ -296,19 +364,17 @@ export function renderImportGraph(view, { nodes, edges }, {
       selected.connectedEdges().addClass('is-related');
     });
 
-    for (const button of depthButtons) {
-      const isFull = button.dataset.graphDepth === 'all';
-      button.disabled = !path && !isFull;
-      button.setAttribute('aria-pressed', String(button.dataset.graphDepth === String(activeDepth)));
-    }
-    open.disabled = !path;
+    for (const option of depthSelect.options) option.disabled = !path && option.value !== 'all';
+    depthSelect.value = focus ? String(depth) : 'all';
+    direction.disabled = layout.value !== 'layers';
     updatePicker();
     updateStatus();
-    if (summary) {
-      if (!edges.length) summary.textContent = 'В снимке нет внутренних импортов.';
-      else if (!scope.edges.length && !showAll) summary.textContent = 'У файла нет внутренних связей.';
-      else summary.textContent = `${files(scope.paths.length)} · ${links(scope.edges.length)}`;
-    }
+    const usedRoles = new Set(scope.paths.map((file) => roles.get(file)));
+    keySlot.replaceChildren(...(scope.paths.length ? [createKey(Object.keys(ROLES).filter((role) => usedRoles.has(role)))] : []));
+    if (!scope.paths.length) summary.textContent = 'Фильтры скрывают все файлы.';
+    else if (!edges.length) summary.textContent = 'В снимке нет внутренних импортов.';
+    else if (!scope.edges.length && focus) summary.textContent = 'У файла нет видимых связей.';
+    else summary.textContent = `${files(scope.paths.length)} · ${links(scope.edges.length)}`;
     if (pendingFit) resize();
   }
 
@@ -345,14 +411,22 @@ export function renderImportGraph(view, { nodes, edges }, {
   graph.on('tap', (event) => {
     if (event.target === graph && clearEdge()) onEdgeSelect?.(null);
   });
-  graph.on('tap', 'node', (event) => choosePath(event.target.id(), false));
+  graph.on('tap', '.file-node', (event) => choosePath(event.target.id(), false));
   graph.on('tap', 'edge', (event) => {
     const edge = edges[event.target.data('index')];
     setEdge(edge);
     onEdgeSelect?.(edge);
   });
-  graph.on('mouseover', 'node, edge', () => { canvas.style.cursor = 'pointer'; });
-  graph.on('mouseout', 'node, edge', () => { canvas.style.cursor = ''; });
+  graph.on('mouseover', '.file-node, edge', (event) => {
+    clearHover();
+    const target = event.target;
+    hovered = target.isNode() ? target.closedNeighborhood() : target.union(target.connectedNodes());
+    hovered.addClass('is-hovered');
+    canvas.style.cursor = 'pointer';
+    if (target.isNode()) canvas.title = target.id();
+  });
+  graph.on('mouseout', '.file-node, edge', clearHover);
+  graph.on('zoom', updateZoom);
 
   query.addEventListener('input', () => {
     updatePicker();
@@ -368,36 +442,34 @@ export function renderImportGraph(view, { nodes, edges }, {
   picker.addEventListener('change', () => choosePath(picker.value, true), { signal });
   layout.addEventListener('change', () => {
     if (layout.value === 'layers') {
-      freePositions = new Map(graph.nodes().map((node) => [node.id(), { ...node.position() }]));
+      freePositions = new Map(graph.nodes('.file-node').map((node) => [node.id(), { ...node.position() }]));
+    } else {
+      depth = 'all';
     }
-    placeNodes();
-    pendingFit = true;
-    resize();
+    showScope({ relayout: true, keepFreePositions: true });
+  }, { signal });
+  depthSelect.addEventListener('change', () => {
+    depth = depthSelect.value === 'all' ? 'all' : Number(depthSelect.value);
+    const switchLayout = depth !== 'all' && layout.value === 'cose';
+    if (switchLayout) layout.value = 'layers';
+    showScope({ relayout: switchLayout });
+  }, { signal });
+  direction.addEventListener('change', () => showScope({ relayout: true, keepFreePositions: true }), { signal });
+  directories.addEventListener('change', () => showScope({ relayout: true }), { signal });
+  for (const filter of [tests, isolated]) filter.addEventListener('change', () => showScope(), { signal });
+  order.addEventListener('change', () => {
+    graph.batch(() => graph.nodes('.file-node').forEach((node) => node.data('label', nodeLabel(node.id()))));
   }, { signal });
   controls.addEventListener('submit', (event) => {
     event.preventDefault();
-    if (path) openFile(graph.getElementById(path).data('url'));
-  }, { signal });
-  for (const button of depthButtons) {
-    button.addEventListener('click', () => {
-      const value = button.dataset.graphDepth;
-      const nextDepth = value === 'all' ? value : Number(value);
-      if (nextDepth === depth) return;
-      if (clearEdge()) onEdgeSelect?.(null);
-      depth = nextDepth;
-      showScope();
-    }, { signal });
-  }
-  orderButton?.addEventListener('click', () => {
-    showNumbers = !showNumbers;
-    orderButton.setAttribute('aria-pressed', String(showNumbers));
-    graph.batch(() => graph.nodes().forEach((node) => node.data('label', nodeLabel(node.id()))));
+    if (picker.value) openFile(nodeElements.get(picker.value).data.url);
   }, { signal });
   fitButton.addEventListener('click', () => fit(), { signal });
   zoomIn.addEventListener('click', () => zoom(1.25), { signal });
   zoomOut.addEventListener('click', () => zoom(.8), { signal });
 
   showScope();
+  updateZoom();
   const observer = new ResizeObserver(resize);
   observer.observe(canvas);
   return {
@@ -405,7 +477,7 @@ export function renderImportGraph(view, { nodes, edges }, {
     setSelected,
     setEdge,
     destroy() {
-      key.remove();
+      keySlot.replaceChildren();
       listeners.abort();
       observer.disconnect();
       themeObserver.disconnect();
