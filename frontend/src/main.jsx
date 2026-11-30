@@ -4,12 +4,14 @@ import { requestJson, withQuery } from './api.js';
 import { Header } from './catalog.jsx';
 import { AssistantPanel } from './panel.jsx';
 import { Workbench } from './workbench.jsx';
-import { mountPanelResize } from './panel-resize.js';
+import { loadHistory, rememberRepository } from './history.js';
+import { mountSplitter } from '../../codemap/static/splitter.mjs';
 
 const narrowViewport = matchMedia('(max-width: 60rem)');
 
 function currentCenter() {
-  return new URLSearchParams(location.search).get('view') === 'graph' ? 'graph' : 'code';
+  const mode = new URLSearchParams(location.search).get('view');
+  return mode === 'graph' || mode === 'flow' ? mode : 'code';
 }
 
 function App({ initial }) {
@@ -20,6 +22,7 @@ function App({ initial }) {
   const [center, setCenter] = useState(currentCenter);
   const [mobileView, setMobileView] = useState(initial.mobileView);
   const [error, setError] = useState('');
+  const [recent, setRecent] = useState(loadHistory);
   const [pendingImport, setPendingImport] = useState(false);
   const snapshot = useMemo(() => view.snapshot && ({ repository: view.snapshot.repository, sha: view.snapshot.sha }),
     [view.snapshot?.repository, view.snapshot?.sha]);
@@ -27,6 +30,7 @@ function App({ initial }) {
   const panelTrigger = useRef(null);
   const panel = useRef(null);
   const resize = useRef(null);
+  const splitter = useRef(null);
   const source = useRef(null);
   const disclosure = useRef(null);
   const sourceReturn = useRef(null);
@@ -40,7 +44,38 @@ function App({ initial }) {
     narrowViewport.addEventListener('change', update);
     return () => narrowViewport.removeEventListener('change', update);
   }, []);
-  useEffect(() => { if (resize.current) return mountPanelResize(resize.current); }, [snapshotKey]);
+  useEffect(() => {
+    const handle = resize.current;
+    const workspace = handle?.closest('.workspace');
+    if (!handle || !workspace) return;
+    const rem = () => parseFloat(getComputedStyle(document.documentElement).fontSize);
+    splitter.current = mountSplitter(handle, {
+      axis: 'x', sign: -1, label: 'Ширина правой панели', storageKey: 'codemap.panel-width',
+      minimum: () => Math.round(19 * rem()),
+      maximum: () => Math.floor(Math.min(38 * rem(), innerWidth * .45)),
+      current: () => Math.round(handle.parentElement.getBoundingClientRect().width),
+      fallback: () => Math.round(24 * rem()),
+      strip: 14,
+      apply: (size) => (size === null ? workspace.style.removeProperty('--question-width') : workspace.style.setProperty('--question-width', `${size}px`)),
+      // The graph keeps its drawing size while the frame changes, otherwise it is cleared on every frame.
+      onDragStart: () => {
+        const { width, height } = workspace.querySelector('.graph-canvas')?.getBoundingClientRect() ?? {};
+        if (width && height) {
+          workspace.style.setProperty('--graph-drag-width', `${width}px`);
+          workspace.style.setProperty('--graph-drag-height', `${height}px`);
+        }
+      },
+      onDragEnd: () => {
+        workspace.style.removeProperty('--graph-drag-width');
+        workspace.style.removeProperty('--graph-drag-height');
+      },
+    });
+    return () => { splitter.current?.destroy(); splitter.current = null; };
+  }, [snapshotKey]);
+
+  useEffect(() => {
+    if (snapshot) setRecent(rememberRepository(snapshot.repository));
+  }, [snapshot?.repository]);
 
   useEffect(() => {
     document.title = snapshot ? `${snapshot.repository} — CodeMap` : 'CodeMap';
@@ -57,6 +92,7 @@ function App({ initial }) {
   function openPanel() {
     if (disclosure.current) disclosure.current.open = false;
     setPanelOpen(true);
+    splitter.current?.expand();
     requestAnimationFrame(() => {
       const recent = sourceReturn.current;
       sourceReturn.current = null;
@@ -82,7 +118,7 @@ function App({ initial }) {
     setError('');
     const range = view.selected?.range;
     history.pushState(null, '', routeFor({
-      view: mode === 'graph' ? 'graph' : mobileView === 'tree' ? 'tree' : null,
+      view: mode === 'graph' || mode === 'flow' ? mode : mobileView === 'tree' ? 'tree' : null,
       start_line: range?.[0], end_line: range?.[1],
     }));
   }
@@ -150,7 +186,7 @@ function App({ initial }) {
   }
 
   return <main className={`workspace${snapshot ? '' : ' workspace-empty'}`} data-mobile-view={mobileView} data-center-view={center}>
-    <Header {...{ view, openSnapshot, panelOpen, openPanel, panelTrigger, disclosure }} pending={pendingImport}
+    <Header {...{ view, openSnapshot, panelOpen, openPanel, panelTrigger, disclosure }} pending={pendingImport} recent={recent} setRecent={setRecent}
       setPending={setPendingImport} onCatalog={(data) => setView((current) => ({ ...current, catalog: data.catalog }))} />
     {snapshot && <>
       <Workbench key={`workbench:${snapshotKey}`} {...{ view, snapshot, center, selectCenter, openFile, showTree, source, error }} />

@@ -20,6 +20,11 @@
   --syntax-string: #efbc91;
   --syntax-number: #ecafc4;
   --syntax-comment: #afc1b3;
+  --role-entry: #e0a070; --role-entry-bg: #4a3425;
+  --role-base: #7fb6d4; --role-base-bg: #243a47;
+  --role-middle: #8fcfaa; --role-middle-bg: #254135;
+  --role-test: #b9a6dc; --role-test-bg: #392f4b;
+  --role-alone: #a3a79d; --role-alone-bg: #2d2f2b;
   --graph-muted-node-opacity: .78;
   --graph-muted-edge-opacity: .74;
 }

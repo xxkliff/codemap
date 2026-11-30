@@ -91,12 +91,21 @@ def run_git(
     return result.stdout
 
 
+def git_network_options() -> list[str]:
+    options = ["-c", "credential.helper=", "-c", "http.followRedirects=false"]
+    # The portable build bundles MinGit and points CODEMAP_GIT_CAINFO at its CA list; GIT_* variables are stripped above.
+    bundle = os.environ.get("CODEMAP_GIT_CAINFO", "").strip()
+    if bundle:
+        options += ["-c", f"http.sslCAInfo={bundle}"]
+    return options
+
+
 def clone_repository(repository: Repository, directory: Path) -> Path:
     target = directory / "snapshot.git"
     try:
         run_git(
             [
-                "-c", "credential.helper=", "-c", "http.followRedirects=false",
+                *git_network_options(),
                 "clone", "--bare", "--depth=1", "--single-branch", "--no-tags",
                 "--template=", "--", f"{repository.url}.git", str(target),
             ],

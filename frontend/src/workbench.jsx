@@ -2,6 +2,8 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { followLink, requestJson, tabArrow, withQuery } from './api.js';
 import { Fragments, Icon } from './icons.jsx';
 import { isMarkdown, markdownAnchor, MarkdownPreview } from './markdown.jsx';
+import { mountSplitter } from '../../codemap/static/splitter.mjs';
+import { ExecutionFlow } from './flow.jsx';
 
 function FileTree({ directory, snapshot, index, selected, openFile, depth = 0, prefix = '' }) {
   return <ul className="tree" style={{ '--depth': depth }} role="list">
@@ -92,7 +94,9 @@ function ImportGraph({ active, snapshot, urls, openFile }) {
   const [error, setError] = useState('');
   const [pending, setPending] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  const [helpOpen, setHelpOpen] = useState(false);
   const graph = useRef(null);
+  const help = useRef(null);
   const navigation = useRef(openFile);
   navigation.current = openFile;
   const mounted = useRef(true);
@@ -114,6 +118,13 @@ function ImportGraph({ active, snapshot, urls, openFile }) {
   }, [active, attempt]);
 
   useEffect(() => {
+    if (!helpOpen) return;
+    const outside = (event) => { if (!help.current?.contains(event.target)) setHelpOpen(false); };
+    document.addEventListener('pointerdown', outside);
+    return () => document.removeEventListener('pointerdown', outside);
+  }, [helpOpen]);
+
+  useEffect(() => {
     if (!payload?.data.nodes.length) return;
     return payload.module.renderImportGraph(graph.current, payload.data, (url) => navigation.current(url));
   }, [payload]);
@@ -121,30 +132,48 @@ function ImportGraph({ active, snapshot, urls, openFile }) {
   return <div ref={graph} id="graph-content" className="graph-view center-graph" role="tabpanel"
     aria-labelledby="graph-mode-tab" hidden={!active} tabIndex={0}>
     <form className="graph-controls" hidden={!payload?.data.nodes.length}>
-      <label htmlFor="graph-query">Найти модуль</label>
-      <input id="graph-query" name="graph-query" type="search" placeholder="Имя файла или путь" autoComplete="off" />
-      <label className="sr-only" htmlFor="graph-file">Модуль</label><select id="graph-file" name="file" />
-      <button className="command" type="submit">Открыть файл</button>
+      <label className="sr-only" htmlFor="graph-query">Найти модуль</label>
+      <input id="graph-query" name="graph-query" type="search" placeholder="Найти файл…" autoComplete="off" />
       <label className="sr-only" htmlFor="graph-layout">Раскладка</label>
-      <select id="graph-layout" name="layout" defaultValue="cose"><option value="cose">Свободная раскладка</option><option value="layers">По слоям импортов</option></select>
+      <select id="graph-layout" name="layout" defaultValue="layers" title="Как расположить файлы">
+        <option value="layers">По слоям</option><option value="cose">Свободная</option></select>
+      <button className="command graph-order" type="button" aria-pressed="true" title="Номера показывают, в каком порядке удобно читать файлы">Порядок чтения</button>
+      <details className="graph-more">
+        <summary className="command">Список файлов</summary>
+        <div className="graph-more-panel">
+          <label htmlFor="graph-file">Модуль</label><select id="graph-file" name="file" />
+          <button className="command" type="submit">Открыть файл</button>
+        </div>
+      </details>
       <div className="graph-zoom" role="group" aria-label="Масштаб графа">
         <button className="command graph-zoom-out" type="button" aria-label="Уменьшить"><Icon name="minus" /></button>
         <button className="command graph-zoom-in" type="button" aria-label="Увеличить"><Icon name="plus" /></button>
         <button className="command graph-fit" type="button">Уместить</button>
+      </div>
+      <div className="graph-help" ref={help} onKeyDown={(event) => {
+        if (event.key === 'Escape' && helpOpen) { event.stopPropagation(); setHelpOpen(false); event.currentTarget.querySelector('button').focus(); }
+      }}>
+        <button className="command graph-help-button" type="button" aria-expanded={helpOpen} aria-controls="graph-help-panel"
+          onClick={() => setHelpOpen(!helpOpen)}><Icon name="help" /><span>Справка</span></button>
+        <div id="graph-help-panel" className="graph-help-panel" hidden={!helpOpen}>
+          <p>{payload?.data.edges.length ? 'Стрелки ведут к импортируемым файлам. Размер узла показывает его связанность по PageRank.' : 'В снимке нет внутренних импортов.'}</p>
+          <p>Нажмите на файл, чтобы увидеть, с чем он связан. Нажмите на стрелку — покажем код, которым два файла соединены.</p>
+          <div className="graph-key-slot" />
+        </div>
       </div>
     </form>
     <div className="graph-feedback">
       <p className="loading graph-status" role="status">{pending ? 'Загружаем граф…' : payload && !payload.data.nodes.length ? 'В снимке нет Python-файлов.' : ''}</p>
       {error && <><p className="error graph-error" role="alert">{error}</p>
         <button className="command graph-retry" type="button" onClick={() => { started.current = false; setAttempt(attempt + 1); }}>Повторить</button></>}
-      {payload?.data.nodes.length > 0 && <p className="hint graph-legend">{payload.data.edges.length ? 'Стрелки ведут к импортируемым файлам. Размер узла показывает его связанность по PageRank.' : 'В снимке нет внутренних импортов.'}</p>}
-      <p className="hint graph-selection-status" role="status" />
+      <p className="sr-only graph-selection-status" role="status" />
     </div>
     <div className="graph-frame" aria-hidden="true"><div className="graph-canvas" /></div>
   </div>;
 }
 
-const centerModes = ['code', 'graph'];
+const centerModes = ['code', 'graph', 'flow'];
+const centerLabels = { code: 'Код', graph: 'Граф импортов', flow: 'Ход выполнения' };
 
 export function Workbench({ view, snapshot, center, selectCenter, openFile, showTree, source, error }) {
   const tree = useRef(null);
@@ -153,8 +182,39 @@ export function Workbench({ view, snapshot, center, selectCenter, openFile, show
     if (selected?.getClientRects().length) selected.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }, [view.selected, center]);
 
+  const handle = useRef(null);
+  useEffect(() => {
+    const nav = tree.current;
+    const workspace = nav?.closest('.workspace');
+    if (!handle.current || !workspace) return;
+    const rem = () => parseFloat(getComputedStyle(document.documentElement).fontSize);
+    const splitter = mountSplitter(handle.current, {
+      axis: 'x', sign: 1, label: 'Ширина списка файлов', storageKey: 'codemap.tree-width',
+      minimum: () => Math.round(10 * rem()),
+      maximum: () => Math.floor(Math.min(40 * rem(), innerWidth * .5)),
+      current: () => Math.round(nav.getBoundingClientRect().width),
+      fallback: () => Math.round(15 * rem()),
+      strip: 14,
+      apply: (size) => (size === null ? workspace.style.removeProperty('--tree-width') : workspace.style.setProperty('--tree-width', `${size}px`)),
+      // The graph keeps its drawing size while the frame changes, otherwise it is cleared on every frame.
+      onDragStart: () => {
+        const { width, height } = workspace.querySelector('.graph-canvas')?.getBoundingClientRect() ?? {};
+        if (width && height) {
+          workspace.style.setProperty('--graph-drag-width', `${width}px`);
+          workspace.style.setProperty('--graph-drag-height', `${height}px`);
+        }
+      },
+      onDragEnd: () => {
+        workspace.style.removeProperty('--graph-drag-width');
+        workspace.style.removeProperty('--graph-drag-height');
+      },
+    });
+    return () => splitter.destroy();
+  }, []);
+
   return <div className="workbench">
     <nav ref={tree} className="file-browser" aria-labelledby="files-title">
+      <div ref={handle} className="tree-resize" />
       <div className="pane-heading tree-heading"><h2 id="files-title">Файлы</h2><span className="file-count" title="Всего файлов">{view.snapshot.paths.length}</span></div>
       <div className="tree-scroll"><FileTree directory={view.tree} snapshot={snapshot} index={view.urls.index}
         selected={view.selected?.path} openFile={openFile} /></div>
@@ -165,7 +225,7 @@ export function Workbench({ view, snapshot, center, selectCenter, openFile, show
           onKeyDown={(event) => tabArrow(event, centerModes, center, selectCenter)}>
           {centerModes.map((mode) => <button className="command center-view-tab" id={`${mode}-mode-tab`} key={mode} type="button" role="tab"
             aria-controls={`${mode}-content`} aria-selected={center === mode} tabIndex={center === mode ? 0 : -1}
-            onClick={() => selectCenter(mode)}>{mode === 'code' ? 'Код' : 'Граф импортов'}</button>)}
+            onClick={() => selectCenter(mode)}>{centerLabels[mode]}</button>)}
         </div>
         {error && <p className="error" role="alert">{error}</p>}
       </header>
@@ -174,6 +234,7 @@ export function Workbench({ view, snapshot, center, selectCenter, openFile, show
           {...{ snapshot, openFile, showTree, source }} />
       </div>
       <ImportGraph active={center === 'graph'} {...{ snapshot, urls: view.urls, openFile }} />
+      <ExecutionFlow active={center === 'flow'} {...{ snapshot, urls: view.urls, openFile }} />
     </div>
   </div>;
 }

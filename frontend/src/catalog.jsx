@@ -2,13 +2,17 @@ import { useEffect, useRef, useState } from 'react';
 import { requestJson, withQuery } from './api.js';
 import { Icon } from './icons.jsx';
 import { ThemeToggle } from './theme.jsx';
+import { ModelSwitch } from './model-switch.jsx';
+import { clearHistory, forgetRepository } from './history.js';
 
 const stages = {
   queued: 'Ожидаем начала импорта…', cloning: 'Получаем снимок репозитория…',
   reading: 'Читаем исходные файлы…', saving: 'Сохраняем снимок…',
 };
 
-function Catalog({ view, openSnapshot, onCatalog, focusDisclosure, pending, setPending }) {
+const whenOpened = (time) => new Date(time).toLocaleString('ru-RU', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
+
+function Catalog({ view, openSnapshot, onCatalog, focusDisclosure, pending, setPending, recent, setRecent }) {
   const [url, setUrl] = useState(view.initialImport.url);
   const [error, setError] = useState(view.initialImport.message);
   const [progress, setProgress] = useState('');
@@ -59,6 +63,13 @@ function Catalog({ view, openSnapshot, onCatalog, focusDisclosure, pending, setP
     } catch (error) { setError(error.message); }
   }
 
+  // A remembered repository opens from its saved snapshot when there is one, otherwise it is imported again.
+  function reopen(repository) {
+    const saved = view.catalog.find((item) => item.repository === repository);
+    if (saved) open(saved);
+    else importRepository(`https://github.com/${repository}`);
+  }
+
   const maxMiB = Math.round(view.limits.bytes / 1_000_000);
   return <div className="import-panel">
     <form className="import-form" onSubmit={(event) => { event.preventDefault(); importRepository(url); }}
@@ -77,6 +88,26 @@ function Catalog({ view, openSnapshot, onCatalog, focusDisclosure, pending, setP
     </form>
     {error && <p className="error" role="alert">{error}</p>}
     <p className="loading import-status" role="status">{progress}</p>
+    {recent.length > 0 && <section className="snapshot-catalog history-list" aria-labelledby="history-title">
+      <div className="snapshot-catalog-heading">
+        <h2 id="history-title">Недавние репозитории</h2>
+        <button className="command" type="button" onClick={() => setRecent(clearHistory())}>Очистить</button>
+      </div>
+      <ul role="list">{recent.map((item) => {
+        const current = item.repository === view.snapshot?.repository;
+        const saved = view.catalog.some((entry) => entry.repository === item.repository);
+        return <li className="history-row" key={item.repository}>
+          {current ? <span className="snapshot-open" aria-current="true"><span>{item.repository}</span></span>
+            : <button className="command snapshot-open" type="button" disabled={pending} onClick={() => reopen(item.repository)}
+                title={saved ? 'Открыть сохранённый снимок' : 'Снимка нет: репозиторий будет загружен заново'}>
+                <span>{item.repository}</span><span className="history-state">{saved ? '' : 'загрузить заново'}</span>
+              </button>}
+          <span className="history-when">{whenOpened(item.openedAt)}</span>
+          <button className="command" type="button" aria-label={`Убрать ${item.repository} из истории`}
+            onClick={() => setRecent(forgetRepository(item.repository))}>Убрать</button>
+        </li>;
+      })}</ul>
+    </section>}
     {view.catalog.length > 0 && <section className="snapshot-catalog" aria-labelledby="snapshot-catalog-title">
       <div className="snapshot-catalog-heading">
         <h2 id="snapshot-catalog-title">Сохранённые снимки</h2>
@@ -141,14 +172,15 @@ function Commit({ sha }) {
   </div>;
 }
 
-export function Header({ view, openSnapshot, onCatalog, panelOpen, openPanel, panelTrigger, disclosure, pending, setPending }) {
+export function Header({ view, openSnapshot, onCatalog, panelOpen, openPanel, panelTrigger, disclosure, pending, setPending, recent, setRecent }) {
   const { snapshot } = view;
   const focusDisclosure = () => { if (disclosure.current) disclosure.current.open = true; };
-  const catalog = <Catalog {...{ view, openSnapshot, onCatalog, focusDisclosure, pending, setPending }} />;
+  const catalog = <Catalog {...{ view, openSnapshot, onCatalog, focusDisclosure, pending, setPending, recent, setRecent }} />;
   if (!snapshot) return <section className="repository-panel empty" aria-labelledby="empty-title">
     <header className="panel-heading">
-      <h1 id="empty-title">{view.catalog.length ? 'Выберите снимок' : 'Снимков пока нет'}</h1>
+      <h1 id="empty-title">{view.catalog.length || recent.length ? 'Выберите снимок' : 'Снимков пока нет'}</h1>
       <span className="brand">CodeMap</span>
+      <ModelSwitch url={view.urls?.llm} />
       <ThemeToggle />
     </header>
     {catalog}
@@ -174,6 +206,7 @@ export function Header({ view, openSnapshot, onCatalog, panelOpen, openPanel, pa
       </details>
       <button className="command question-trigger" ref={panelTrigger} type="button" aria-controls="question-panel"
         aria-expanded={panelOpen} onClick={openPanel}><Icon name="panel" /><span>Карта и вопросы</span></button>
+      <ModelSwitch url={view.urls?.llm} />
       <ThemeToggle />
     </header>
   </section>;

@@ -78,15 +78,15 @@ def _boost_neighbors(
 
 
 def find(
-    database: Path, repository: str, sha: str, query: str, *, mode: SearchMode = "text",
+    database: Path, repository: str, sha: str, query: str, *, mode: SearchMode = "text", extra: list[str] | None = None,
 ) -> list[storage.SearchChunk]:
     if mode == "semantic":
         return semantic_search(database, repository, sha, query)
     if mode == "text":
-        return storage.search_snapshot(database, repository, sha, qa.search_query(query))
+        return storage.search_snapshot(database, repository, sha, qa.search_query(query, extra or ()))
 
     text = storage.search_snapshot(
-        database, repository, sha, qa.search_query(query), limit=CANDIDATE_LIMIT, include_bases=False,
+        database, repository, sha, qa.search_query(query, extra or ()), limit=CANDIDATE_LIMIT, include_bases=False,
     )
     semantic = semantic_search(database, repository, sha, query, limit=CANDIDATE_LIMIT)
     scores: dict[storage.SearchChunk, float] = defaultdict(float)
@@ -101,10 +101,11 @@ def find(
 
 def retrieve(
     database: Path, repository: str, sha: str, query: str, *, mode: SearchMode = "semantic", fallback: bool = True,
+    extra: list[str] | None = None,
 ) -> Retrieval:
     try:
-        return Retrieval(find(database, repository, sha, query, mode=mode), mode)
+        return Retrieval(find(database, repository, sha, query, mode=mode, extra=extra), mode)
     except EmbeddingUnavailable:
         if not fallback:
             raise
-        return Retrieval(find(database, repository, sha, query, mode="text"), "text", fallback=True)
+        return Retrieval(find(database, repository, sha, query, mode="text", extra=extra), "text", fallback=True)

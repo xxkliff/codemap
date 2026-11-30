@@ -1,3 +1,4 @@
+import os
 import json
 import unittest
 from pathlib import Path
@@ -12,6 +13,7 @@ from codemap.app import create_app
 
 class QuestionStreamTest(unittest.TestCase):
     def setUp(self):
+        self.enterContext(patch.dict(os.environ, {"CODEMAP_LLM_API_KEY": "", "CODEMAP_LLM_PROVIDER": "local", "CODEMAP_PLANNING": "0", "CODEMAP_ANSWER_STYLE": "short"}))
         self.database = Path(self.enterContext(TemporaryDirectory())) / "stream.sqlite3"
         self.client = self.enterContext(TestClient(create_app(self.database)))
         self.snapshot = {"repository": "fixture/stream", "sha": "a" * 40}
@@ -57,5 +59,5 @@ class QuestionStreamTest(unittest.TestCase):
         with patch("codemap.qa.ask_ollama", side_effect=qa.ModelUnavailable):
             events = self.stream()
         self.assertEqual(events[-1][0], "error")
-        self.assertIn("Ollama недоступна", events[-1][1]["message"])
+        self.assertIn("Модель недоступна", events[-1][1]["message"])
         self.assertEqual(self.client.get("/question/history", params=self.snapshot).json(), [])

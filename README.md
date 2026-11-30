@@ -29,6 +29,37 @@ CodeMap помогает разобраться в незнакомом Python-�
 
 ## Запуск
 
+### Портативная версия (Windows, Linux, macOS)
+
+Откройте вкладку Actions, запустите workflow «Portable build» (Run workflow) и скачайте архив своей системы из раздела Artifacts. При публикации тега `v*` архивы прикрепляются к релизу.
+
+| Система | Архив | Запуск |
+|---|---|---|
+| Windows | `CodeMap-portable-windows.zip` | распаковать, запустить `CodeMap.exe` (Git встроен) |
+| Linux (x86-64) | `CodeMap-portable-linux.tar.gz` | `tar -xzf ...`, затем `./CodeMap` в терминале |
+| macOS (Apple Silicon) | `CodeMap-portable-macos.zip` | распаковать, дважды щёлкнуть `start-codemap.command` |
+
+На Linux и macOS нужен установленный Git (`sudo apt install git` или `xcode-select --install`). Программа не подписана цифровой подписью, поэтому Windows SmartScreen и macOS Gatekeeper предупреждают при первом запуске: подробности в файле `ЧИТАЙ-МЕНЯ.txt` внутри архива. Сборки для Mac с процессором Intel нет: на них запускайте из исходников.
+
+При первом запуске вставьте ключ API [DeepSeek](https://platform.deepseek.com/api_keys), браузер откроется сам. Ключ, база снимков и настройки лежат рядом с программой в `settings.env` и `data`. Сменить ключ можно правкой `settings.env` или флагом `--set-key`.
+
+Какая модель отвечает, выбирается кнопкой «Модель» вверху страницы: облачная (DeepSeek или другой OpenAI-совместимый провайдер) или локальная (Ollama). Выбор сохраняется между запусками, а значение по умолчанию задаёт `CODEMAP_LLM_PROVIDER=cloud|local`. Ответы на вопросы, планирование поиска, ИИ-карта и описания файлов работают с обеими моделями одинаково: остальному приложению всё равно, кто ему отвечает. Для локальной модели `CODEMAP_OLLAMA_MODEL` задаёт её имя.
+
+Модель по умолчанию `deepseek-flash`. Другая модель или любой OpenAI-совместимый провайдер задаются в `settings.env`: `CODEMAP_LLM_BASE_URL`, `CODEMAP_LLM_MODEL`. Смысловой поиск в этом режиме отключён, поиск идёт по словам.
+
+С облачной моделью ответы подробные: сначала прямой ответ, затем шаги по порядку выполнения; модель видит последние три вопроса диалога и связи между файлами из графа импортов. Каждая цитата по-прежнему проверяется по строкам снимка. Короткие ответы в одну-две фразы возвращает `CODEMAP_ANSWER_STYLE=short` в `settings.env`.
+
+**Из исходников на любой системе** (Python 3.12 и Git):
+
+```bash
+pip install -r requirements.txt
+python run_codemap.py
+```
+
+Лаунчер так же спросит ключ и откроет браузер. Локально собрать архив можно командой `pip install pyinstaller && pyinstaller codemap.spec`.
+
+### Docker Compose
+
 Установите Git и запустите Docker Desktop или Docker Engine с [плагином Docker Compose](https://docs.docker.com/compose/install/).
 
 ```bash

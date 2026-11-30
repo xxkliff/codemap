@@ -1,3 +1,4 @@
+import os
 import json
 import unittest
 from contextlib import closing
@@ -29,6 +30,7 @@ SECOND_QUESTION = "Что вызывает report?"
 
 class RepositoryHistoryMapTest(unittest.TestCase):
     def setUp(self):
+        self.enterContext(patch.dict(os.environ, {"CODEMAP_LLM_API_KEY": "", "CODEMAP_LLM_PROVIDER": "local", "CODEMAP_PLANNING": "0", "CODEMAP_ANSWER_STYLE": "short"}))
         self.database = Path(self.enterContext(TemporaryDirectory())) / "map.sqlite3"
         self.client = self.enterContext(TestClient(create_app(self.database)))
         self.transport = self.enterContext(patch("codemap.qa.urlopen"))
@@ -130,7 +132,7 @@ class RepositoryHistoryMapTest(unittest.TestCase):
         self.assertEqual(self.post_question().json(), {"answer": None, "sources": []})
         saved = self.history().json()
         self.assertEqual(len(saved), 1)
-        self.transport.side_effect = [URLError("offline"), BytesIO(b"not JSON")]
+        self.transport.side_effect = [URLError("offline"), BytesIO(b"not JSON"), BytesIO(b"not JSON")]
         self.assertEqual(self.post_question(SECOND_QUESTION).status_code, 503)
         self.assertEqual(self.post_question(SECOND_QUESTION).status_code, 502)
         self.assertEqual(self.history().json(), saved)

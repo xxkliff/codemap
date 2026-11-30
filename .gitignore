@@ -18,3 +18,9 @@ __pycache__/
 
 *.log
 *.log.*
+
+# Portable build
+/build/
+/dist/
+settings.env
+/data/

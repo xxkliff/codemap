@@ -59,6 +59,7 @@ class RepositoryQuestionTest(unittest.TestCase):
         }
 
     def setUp(self):
+        self.enterContext(patch.dict(os.environ, {"CODEMAP_LLM_API_KEY": "", "CODEMAP_LLM_PROVIDER": "local", "CODEMAP_PLANNING": "0", "CODEMAP_ANSWER_STYLE": "short"}))
         self.database = Path(self.enterContext(TemporaryDirectory())) / "question.sqlite3"
         self.client = self.enterContext(TestClient(create_app(self.database)))
         self.transport = self.enterContext(patch("codemap.qa.urlopen"))

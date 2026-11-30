@@ -1,0 +1,111 @@
+name: Portable build
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows
+            os: windows-latest
+            archive: CodeMap-portable-windows.zip
+            exe: dist/CodeMap/CodeMap.exe
+          - name: Linux
+            os: ubuntu-22.04
+            archive: CodeMap-portable-linux.tar.gz
+            exe: dist/CodeMap/CodeMap
+          - name: macOS (Apple Silicon)
+            os: macos-latest
+            archive: CodeMap-portable-macos.zip
+            exe: dist/CodeMap/CodeMap
+    env:
+      EXE: ${{ matrix.exe }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7.1.0
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: requirements*.txt
+      - name: Install dependencies
+        run: python -m pip install -r requirements-dev.txt pyinstaller
+      - name: Run tests
+        run: python -m unittest discover -s tests
+      - name: Build CodeMap
+        run: pyinstaller codemap.spec --noconfirm --clean
+
+      - name: Bundle MinGit and readme (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $assets = gh release view --repo git-for-windows/git --json assets --jq '.assets[].name'
+          $name = $assets | Where-Object { $_ -match '^MinGit-[0-9.]+-64-bit\.zip$' } | Select-Object -First 1
+          if (-not $name) { throw 'MinGit asset not found' }
+          gh release download --repo git-for-windows/git --pattern $name --dir mingit
+          Expand-Archive "mingit/$name" -DestinationPath dist/CodeMap/git
+          Copy-Item packaging/README-portable.txt "dist/CodeMap/ЧИТАЙ-МЕНЯ.txt"
+          "Bundled $name"
+      - name: Add readme and launcher (macOS and Linux)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          cp packaging/README-portable-unix.txt "dist/CodeMap/ЧИТАЙ-МЕНЯ.txt"
+          if [ "$RUNNER_OS" = "macOS" ]; then
+            cp packaging/start-codemap.command dist/CodeMap/start-codemap.command
+            chmod +x dist/CodeMap/start-codemap.command
+          fi
+
+      - name: Self-check the built program
+        shell: bash
+        run: '"$EXE" --self-check'
+      - name: Smoke-test the web server
+        shell: bash
+        run: python packaging/smoke_test.py "$EXE"
+
+      - name: Remove files created by the checks
+        shell: bash
+        run: rm -rf dist/CodeMap/data dist/CodeMap/settings.env
+
+      - name: Pack archive (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: Compress-Archive -Path dist/CodeMap -DestinationPath "${{ matrix.archive }}"
+      - name: Pack archive (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: tar -czf "${{ matrix.archive }}" -C dist CodeMap
+      - name: Pack archive (macOS)
+        if: runner.os == 'macOS'
+        shell: bash
+        run: ditto -c -k --keepParent dist/CodeMap "${{ matrix.archive }}"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.archive }}
+          path: ${{ matrix.archive }}
+      - name: Attach to release
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          # Three jobs race to create the release: whoever loses just uploads its archive.
+          gh release create "$TAG" --repo "${{ github.repository }}" --title "$TAG" \
+            --notes "Портативные версии CodeMap для Windows, Linux и macOS: распакуйте архив и прочитайте ЧИТАЙ-МЕНЯ.txt." 2>/dev/null || true
+          gh release upload "$TAG" "${{ matrix.archive }}" --repo "${{ github.repository }}" --clobber

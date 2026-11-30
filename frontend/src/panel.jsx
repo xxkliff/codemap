@@ -199,6 +199,7 @@ function Search({ snapshot, urls, active, openSource }) {
     </form>
     <div ref={body} className="question-body" role="region" aria-label="Результаты поиска" tabIndex={0}>
       <p className="loading search-status" role="status">{status}</p>
+      {result?.also_searched?.length > 0 && <p className="search-also">Модель подсказала, как это записано в коде: <code>{result.also_searched.join(', ')}</code></p>}
       {error && <p className="error search-error" role="alert">{error}</p>}
       <ul className="question-sources search-results" aria-label="Найденные фрагменты" role="list">
         <SearchResults hits={result?.hits ?? []} openSource={openSource} />
