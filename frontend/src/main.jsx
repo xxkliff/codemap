@@ -2,12 +2,22 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { requestJson, withQuery } from './api.js';
 import { Header } from './catalog.jsx';
-import { AssistantPanel } from './panel.jsx';
+import { AssistantPanel, panelTabNames } from './panel.jsx';
 import { Workbench } from './workbench.jsx';
 import { loadHistory, rememberRepository } from './history.js';
 import { mountSplitter } from '../../codemap/static/splitter.mjs';
 
 const narrowViewport = matchMedia('(max-width: 60rem)');
+
+function savedPanelTab(snapshotKey) {
+  try {
+    const tab = localStorage.getItem(`codemap.panel-tab:${snapshotKey}`);
+    if (panelTabNames.includes(tab)) return tab;
+  } catch {
+    // The active tab can still be selected without storage.
+  }
+  return 'inspector';
+}
 
 function currentCenter() {
   const mode = new URLSearchParams(location.search).get('view');
@@ -41,7 +51,7 @@ function App({ initial }) {
   const [mobilePanelOpen, setMobilePanelOpen] = useState(false);
   const [leftCollapsed, setLeftCollapsed] = useState(false);
   const [rightCollapsed, setRightCollapsed] = useState(false);
-  const [activeTab, setActiveTab] = useState('inspector');
+  const [panelSelection, setPanelSelection] = useState(null);
   const [selectedEdge, setSelectedEdge] = useState(null);
   const [center, setCenter] = useState(currentCenter);
   const [mobileView, setMobileView] = useState(initial.mobileView);
@@ -51,6 +61,8 @@ function App({ initial }) {
   const snapshot = useMemo(() => view.snapshot && ({ repository: view.snapshot.repository, sha: view.snapshot.sha }),
     [view.snapshot?.repository, view.snapshot?.sha]);
   const snapshotKey = snapshot ? `${snapshot.repository}@${snapshot.sha}` : '';
+  const restoredTab = useMemo(() => savedPanelTab(snapshotKey), [snapshotKey]);
+  const activeTab = panelSelection?.snapshotKey === snapshotKey ? panelSelection.tab : restoredTab;
   const panelOpen = narrow ? mobilePanelOpen : !rightCollapsed;
   const graph = useImportGraph(snapshot, view.urls.graph, center === 'graph'
     || (panelOpen && activeTab === 'inspector' && /\.py$/i.test(view.selected?.path ?? '')));
@@ -151,6 +163,12 @@ function App({ initial }) {
     });
   }
 
+  function setActiveTab(tab) {
+    setPanelSelection({ snapshotKey, tab });
+    try { localStorage.setItem(`codemap.panel-tab:${snapshotKey}`, tab); }
+    catch { /* Keep the selection in this tab. */ }
+  }
+
   function openPanel() { showPanel(activeTab, true); }
 
   function closePanel() {
@@ -185,7 +203,8 @@ function App({ initial }) {
   function focusTree() {
     requestAnimationFrame(() => {
       const tree = document.getElementById('file-browser');
-      (tree?.querySelector('.tree-link[aria-current="page"]') ?? tree?.querySelector('.tree-row'))?.focus();
+      const selected = tree?.querySelector('.tree-link[aria-current="page"]');
+      (selected?.getClientRects().length ? selected : tree?.querySelector('#tree-search'))?.focus();
     });
   }
 
@@ -282,7 +301,6 @@ function App({ initial }) {
     history.pushState(null, '', withQuery(view.urls.index, item));
     setView(data);
     setMobileView('tree');
-    setActiveTab('inspector');
     setSelectedEdge(null);
     setCenter('code');
     setError('');
@@ -296,7 +314,7 @@ function App({ initial }) {
     {snapshot && <>
       <Workbench key={`workbench:${snapshotKey}`} {...{ view, snapshot, center, selectCenter, openFile, showTree, source, error,
         graph, selectFile, inspectEdge, selectedEdge, leftResize, openTree, closeTree, mobileView }} leftOpen={!leftCollapsed} />
-      <AssistantPanel key={`panel:${snapshotKey}`} {...{ snapshot, activeTab, setActiveTab, panel, resize, narrow,
+      <AssistantPanel key={`panel:${snapshotKey}`} {...{ snapshot, snapshotKey, activeTab, setActiveTab, panel, resize, narrow,
         graph, selectFile, selectedEdge }} selected={view.selected?.path} urls={view.urls} open={panelOpen} close={closePanel}
         openSource={openFile} openInspectedFile={openInspectedFile} selectEdge={setSelectedEdge} clearEdge={() => setSelectedEdge(null)} />
     </>}

@@ -89,3 +89,76 @@ test('a long edge within a cycle row goes around the nodes in between', () => {
     assert.ok(distances.every((distance) => Math.abs(distance) > 50));
   }
 });
+
+test('focus keeps transitive importers above and dependencies below the selected file', () => {
+  const paths = ['entry', 'importer', 'focus', 'cycle', 'dependency', 'leaf', 'sibling'];
+  const edges = [
+    edge('entry', 'importer'), edge('importer', 'focus'), edge('focus', 'dependency'),
+    edge('dependency', 'leaf'), edge('sibling', 'dependency'), edge('focus', 'cycle'), edge('cycle', 'focus'),
+  ];
+  const options = { focus: 'focus', viewportWidth: 700, viewportHeight: 500 };
+  const vertical = layoutImports(paths, edges, options);
+
+  assert.deepEqual(vertical.get('focus'), { x: 0, y: 0 });
+  assert.equal(vertical.get('cycle').y, 0);
+  assert.notEqual(vertical.get('cycle').x, 0);
+  assert.ok(vertical.get('entry').y < vertical.get('importer').y);
+  assert.ok(vertical.get('importer').y < 0);
+  assert.ok(vertical.get('dependency').y > 0);
+  assert.ok(vertical.get('leaf').y > vertical.get('dependency').y);
+  assert.notDeepEqual(vertical.get('sibling'), vertical.get('dependency'));
+  assert.deepEqual(vertical, layoutImports(paths.toReversed(), edges.toReversed(), options));
+
+  const horizontal = layoutImports(paths, edges, { ...options, direction: 'horizontal' });
+  assert.deepEqual(horizontal.get('focus'), { x: 0, y: 0 });
+  assert.ok(horizontal.get('entry').x < horizontal.get('importer').x);
+  assert.ok(horizontal.get('importer').x < 0);
+  assert.ok(horizontal.get('dependency').x > 0);
+  assert.ok(horizontal.get('leaf').x > horizontal.get('dependency').x);
+});
+
+test('horizontal routing detours along the physical short edge of intermediate nodes', () => {
+  const paths = ['entry', 'through', 'dependency'];
+  const edges = [edge('entry', 'through'), edge('through', 'dependency'), edge('entry', 'dependency')];
+  const direction = 'horizontal';
+  const positions = layoutImports(paths, edges, { direction });
+  const routes = routeImports(positions, edges, () => ({ width: 204, height: 58 }), { direction });
+  assert.deepEqual([...routes.keys()], [edges[2]]);
+  const { distances, weights } = routes.get(edges[2]);
+  assert.equal(distances.length, 4);
+  assert.ok(Math.abs(distances[1]) >= 43);
+  assert.equal(distances[1], distances[2]);
+  assert.ok(weights.every((weight, index) => index === 0 || weight > weights[index - 1]));
+});
+
+test('directory grouping aligns files in each directory across import ranks', () => {
+  const paths = ['src/core/main.py', 'src/core/worker.py', 'src/io/read.py', 'src/io/cache.py'];
+  const [main, worker, read, cache] = paths;
+  const edges = [edge(main, worker), edge(main, read), edge(read, cache)];
+  const positions = layoutImports(paths, edges, { groupByDirectory: true, viewportWidth: 800, viewportHeight: 600 });
+
+  assert.equal(positions.get(main).x, positions.get(worker).x);
+  assert.equal(positions.get(read).x, positions.get(cache).x);
+  assert.ok(Math.abs(positions.get(main).x - positions.get(read).x) > 204);
+  assert.ok(positions.get(read).y < positions.get(cache).y);
+});
+
+test('overview wraps wide ranks and packs unrelated branches without overlapping file cards', () => {
+  const leaves = Array.from({ length: 36 }, (_, index) => `lib/a${index}.py`);
+  const entries = Array.from({ length: 18 }, (_, index) => `tools/task${index}.py`);
+  const modules = entries.map((path) => path.replace('tools', 'services'));
+  const paths = ['main.py', ...leaves, ...entries, ...modules];
+  const edges = [...leaves.map((path) => edge('main.py', path)),
+    ...entries.map((path, index) => edge(path, modules[index]))];
+  const positions = layoutImports(paths, edges, { viewportWidth: 640, viewportHeight: 600 });
+  const all = [...positions.values()];
+  const width = Math.max(...all.map(({ x }) => x)) - Math.min(...all.map(({ x }) => x));
+
+  assert.equal(positions.size, paths.length);
+  assert.ok(width < 6 * 244);
+  assert.ok(new Set(leaves.map((path) => positions.get(path).y)).size > 1);
+  for (const { source, target } of edges) assert.ok(positions.get(source).y < positions.get(target).y);
+  for (const [index, a] of all.entries()) {
+    for (const b of all.slice(index + 1)) assert.ok(Math.abs(a.x - b.x) >= 204 || Math.abs(a.y - b.y) >= 58);
+  }
+});

@@ -1,36 +1,10 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { followLink, tabArrow, withQuery } from './api.js';
+import { useLayoutEffect, useMemo, useState } from 'react';
+import { tabArrow } from './api.js';
 import { Fragments, Icon } from './icons.jsx';
 import { isMarkdown, markdownAnchor, MarkdownPreview } from './markdown.jsx';
 import { ExecutionFlow } from './flow.jsx';
-
-function FileTree({ directory, snapshot, index, selected, selectFile, depth = 0, prefix = '' }) {
-  return <ul className="tree" style={{ '--depth': depth }} role="list">
-    {Object.entries(directory.folders).map(([name, child]) => {
-      const branch = `${prefix}${name}/`;
-      return <li key={branch}><Folder name={name} selectedPath={selected?.startsWith(branch) ? selected : null}
-        expanded={depth === 0 && name === 'src'}>
-        <FileTree directory={child} {...{ snapshot, index, selected, selectFile }} depth={depth + 1} prefix={branch} />
-      </Folder></li>;
-    })}
-    {directory.files.map(([name, path]) => <li key={path}>
-      <a className="tree-row tree-link" href={withQuery(index, { ...snapshot, file: path }).href} title={path}
-        aria-current={selected === path ? 'page' : undefined} onClick={(event) => followLink(event, () => selectFile(path, true))}>
-        <Icon name="file" className="entry-icon" /><span className="row-name">{name}</span>
-      </a>
-    </li>)}
-  </ul>;
-}
-
-function Folder({ name, selectedPath, expanded, children }) {
-  const details = useRef(null);
-  useLayoutEffect(() => { if (selectedPath) details.current.open = true; }, [selectedPath]);
-  return <details ref={details} open={expanded || selectedPath ? true : undefined}>
-    <summary className="tree-row"><Icon name="chevron" className="tree-chevron" /><Icon name="folder" className="entry-icon" />
-      <span className="row-name" title={name}>{name}</span></summary>
-    {children}
-  </details>;
-}
+import { ImportGraph } from './graph-pane.jsx';
+import { FileTreePane } from './file-tree.jsx';
 
 function FileView({ active, selected, paths, snapshot, index, openFile, showTree, source }) {
   const [format, setFormat] = useState(null);
@@ -89,124 +63,6 @@ function FileView({ active, selected, paths, snapshot, index, openFile, showTree
   </section>;
 }
 
-const graphDepths = [
-  { value: '1', label: '1', title: '1 уровень связей' },
-  { value: '2', label: '2', title: '2 уровня связей' },
-  { value: '3', label: '3', title: '3 уровня связей' },
-  { value: 'all', label: 'Полный граф', title: 'Все файлы и связи' },
-];
-
-function ImportGraph({ active, resource, moduleUrl, selectedPath, selectedEdge, selectFile, inspectEdge, openFile }) {
-  const { data, loading, error, retry } = resource;
-  const [renderer, setRenderer] = useState(null);
-  const [moduleError, setModuleError] = useState('');
-  const [moduleAttempt, setModuleAttempt] = useState(0);
-  const [helpOpen, setHelpOpen] = useState(false);
-  const graph = useRef(null);
-  const controller = useRef(null);
-  const help = useRef(null);
-  const selection = useRef(null);
-  selection.current = { selectedPath, selectedEdge, selectFile, inspectEdge, openFile };
-  const hasNodes = Boolean(data?.nodes.length);
-
-  useEffect(() => {
-    if (!active || !hasNodes || renderer || moduleError) return;
-    let canceled = false;
-    const url = new URL(moduleUrl, location.href);
-    if (moduleAttempt) url.searchParams.set('retry', moduleAttempt);
-    import(url.href)
-      .then(({ renderImportGraph }) => { if (!canceled) setRenderer(() => renderImportGraph); })
-      .catch(() => { if (!canceled) setModuleError('Не удалось загрузить граф.'); });
-    return () => { canceled = true; };
-  }, [active, hasNodes, moduleUrl, renderer, moduleError, moduleAttempt]);
-
-  useEffect(() => {
-    if (!helpOpen) return;
-    const outside = (event) => { if (!help.current?.contains(event.target)) setHelpOpen(false); };
-    document.addEventListener('pointerdown', outside);
-    return () => document.removeEventListener('pointerdown', outside);
-  }, [helpOpen]);
-
-  useEffect(() => {
-    if (!renderer || !data?.nodes.length) return;
-    const instance = renderer(graph.current, data, {
-      selectedPath: selection.current.selectedPath,
-      onSelect: (path) => selection.current.selectFile(path),
-      onEdgeSelect: (edge) => selection.current.inspectEdge(edge),
-      openFile: (url) => selection.current.openFile(url),
-    });
-    controller.current = instance;
-    if (selection.current.selectedEdge) instance.setEdge(selection.current.selectedEdge);
-    return () => { instance.destroy(); controller.current = null; };
-  }, [data, renderer]);
-
-  useEffect(() => { controller.current?.setSelected(selectedPath); }, [selectedPath]);
-  useEffect(() => { controller.current?.setEdge(selectedEdge); }, [selectedEdge]);
-  useEffect(() => { if (active) controller.current?.resize(); }, [active]);
-
-  const pending = loading || (hasNodes && !renderer && !moduleError);
-  const failure = error || moduleError;
-  const ready = hasNodes && Boolean(renderer);
-  function retryGraph() {
-    if (error) retry();
-    else {
-      setModuleError('');
-      setModuleAttempt((attempt) => attempt + 1);
-    }
-  }
-
-  return <div ref={graph} id="graph-content" className="graph-view center-graph" role="tabpanel"
-    aria-labelledby="graph-mode-tab" hidden={!active} tabIndex={0}>
-    <form className="graph-controls" hidden={!ready}>
-      <div className="graph-depth" role="group" aria-label="Глубина связей">
-        <span className="graph-depth-label">Связи</span>
-        {graphDepths.map(({ value, label, title }) => <button className="command" type="button" key={value}
-          data-graph-depth={value} aria-pressed={value === '1'} aria-label={value === 'all' ? undefined : title}
-          title={title}>{label}</button>)}
-      </div>
-      <label className="sr-only" htmlFor="graph-query">Найти модуль</label>
-      <input id="graph-query" name="graph-query" type="search" placeholder="Найти файл…" autoComplete="off" />
-      <label className="sr-only" htmlFor="graph-layout">Раскладка</label>
-      <select id="graph-layout" name="layout" defaultValue="layers" title="Как расположить файлы">
-        <option value="layers">По слоям</option><option value="cose">Свободная</option></select>
-      <button className="command graph-order" type="button" aria-pressed="true" title="Номера показывают, в каком порядке удобно читать файлы">Порядок чтения</button>
-      <details className="graph-more">
-        <summary className="command">Список файлов</summary>
-        <div className="graph-more-panel">
-          <label htmlFor="graph-file">Модуль</label><select id="graph-file" name="file" />
-          <button className="command" type="submit">Открыть файл</button>
-        </div>
-      </details>
-      <div className="graph-help" ref={help} onKeyDown={(event) => {
-        if (event.key === 'Escape' && helpOpen) { event.stopPropagation(); setHelpOpen(false); event.currentTarget.querySelector('button').focus(); }
-      }}>
-        <button className="command graph-help-button" type="button" aria-label="Справка" title="Справка" aria-expanded={helpOpen} aria-controls="graph-help-panel"
-          onClick={() => setHelpOpen(!helpOpen)}><Icon name="help" /><span>Справка</span></button>
-        <div id="graph-help-panel" className="graph-help-panel" hidden={!helpOpen}>
-          <p>{data?.edges.length ? 'Стрелки ведут к импортируемым файлам. Размер узла показывает его связанность по PageRank.' : 'В снимке нет внутренних импортов.'}</p>
-          <p>Выберите файл, чтобы увидеть его связи. Выберите стрелку, чтобы открыть соответствующий импорт в инспекторе.</p>
-          <div className="graph-key-slot" />
-        </div>
-      </div>
-    </form>
-    <div className="graph-feedback">
-      <p className="loading graph-status" role="status">{pending ? 'Загружаем граф…' : data && !hasNodes ? 'В снимке нет Python-файлов.' : ''}</p>
-      {failure && <><p className="error graph-error" role="alert">{failure}</p>
-        <button className="command graph-retry" type="button" onClick={retryGraph}>Повторить</button></>}
-      <p className="graph-scope-summary" role="status" />
-      <p className="sr-only graph-selection-status" role="status" />
-    </div>
-    <div className="graph-frame">
-      <div className="graph-canvas" aria-hidden="true" />
-      <div className="graph-zoom" role="group" aria-label="Масштаб графа" hidden={!ready}>
-        <button className="command graph-zoom-out" type="button" aria-label="Уменьшить"><Icon name="minus" /></button>
-        <button className="command graph-zoom-in" type="button" aria-label="Увеличить"><Icon name="plus" /></button>
-        <button className="command graph-fit" type="button">Уместить</button>
-      </div>
-    </div>
-  </div>;
-}
-
 const centerModes = ['code', 'graph', 'flow'];
 const centerLabels = { code: 'Код', graph: 'Граф', flow: 'Выполнение' };
 const centerNames = { graph: 'Граф импортов', flow: 'Ход выполнения' };
@@ -214,23 +70,8 @@ const centerNames = { graph: 'Граф импортов', flow: 'Ход выпо
 export function Workbench({ view, snapshot, center, selectCenter, selectFile, openFile, showTree, source, error,
   graph, selectedEdge, inspectEdge, leftOpen, leftResize, openTree, closeTree, mobileView }) {
   const selectedPath = view.selected?.path;
-  const tree = useRef(null);
-  useLayoutEffect(() => {
-    const selected = tree.current?.querySelector('.tree-link[aria-current="page"]');
-    if (selected?.getClientRects().length) selected.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-  }, [selectedPath, center, leftOpen, mobileView]);
-
   return <div className="workbench">
-    <nav ref={tree} id="file-browser" className="file-browser" aria-labelledby="files-title">
-      <div ref={leftResize} className="tree-resize" />
-      <div className="pane-heading tree-heading">
-        <h2 id="files-title">Файлы</h2><span className="file-count" title="Всего файлов">{view.snapshot.paths.length}</span>
-        <button className="command tree-close" type="button" onClick={closeTree} aria-controls="file-browser"
-          aria-label="Скрыть дерево файлов" title="Скрыть дерево файлов"><Icon name="chevron" className="back-chevron" /></button>
-      </div>
-      <div className="tree-scroll"><FileTree directory={view.tree} snapshot={snapshot} index={view.urls.index}
-        selected={selectedPath} selectFile={selectFile} /></div>
-    </nav>
+    <FileTreePane {...{ view, snapshot, selectedPath, selectFile, closeTree, leftResize, leftOpen, center, mobileView }} />
     <div className="center-view">
       <header className="pane-heading center-view-bar">
         <button className="command tree-open" type="button" onClick={openTree} aria-controls="file-browser"

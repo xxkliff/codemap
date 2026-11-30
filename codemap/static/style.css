@@ -519,6 +519,7 @@ input[aria-invalid='true'] { border-color: var(--syntax-string); }
   --tree-inset: .5rem;
   --depth-step: .875rem;
   --max-indent: 4rem;
+  grid-template-rows: auto auto minmax(0, 1fr);
   border-inline-end: 1px solid var(--line);
   background: var(--sidebar);
 }
@@ -538,6 +539,11 @@ input[aria-invalid='true'] { border-color: var(--syntax-string); }
 .tree-close { margin-inline-start: auto; }
 .tree-open { display: none; }
 .tree-panel-icon { transform: scaleX(-1); }
+.tree-search { display: flex; align-items: center; gap: var(--panel-gap); padding: .5rem .5rem .125rem; }
+.tree-search input { min-height: var(--command-height); }
+.tree-search input::-webkit-search-cancel-button { appearance: none; }
+.tree-search-clear { font-size: 1.125rem; padding-inline: .375rem; }
+.tree-empty { padding: .375rem .5rem; color: var(--muted); font-size: .8125rem; }
 .tree-scroll { overflow: auto; padding: .375rem .5rem .625rem; }
 
 .tree {
@@ -733,12 +739,18 @@ details[open] > summary .tree-chevron { transform: rotate(90deg); }
   background-image: radial-gradient(circle, var(--guide) 1px, transparent 1.5px);
   background-size: 1.25rem 1.25rem;
 }
-.center-graph .graph-controls > input { flex: 1 1 7.5rem; width: auto; min-width: 0; min-height: var(--command-height); }
+.center-graph .graph-controls select { font-family: inherit; }
 .center-graph .graph-controls > select { flex: 0 1 auto; max-width: 100%; }
-.graph-depth { display: flex; align-items: center; flex-wrap: wrap; gap: var(--panel-gap); }
-.graph-depth > span { color: var(--muted); }
-.graph-depth .command { min-width: var(--command-height); }
-.graph-scope-summary:not(:empty) { padding: .375rem var(--edge); color: var(--muted); font-size: .8125rem; overflow-wrap: anywhere; }
+.graph-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .25rem 1rem;
+  padding: .375rem var(--edge);
+  color: var(--muted);
+  font-size: .8125rem;
+}
+.graph-scope-summary { overflow-wrap: anywhere; }
 .graph-zoom {
   position: absolute;
   inset-inline-end: var(--edge);
@@ -753,6 +765,7 @@ details[open] > summary .tree-chevron { transform: rotate(90deg); }
   box-shadow: var(--shadow-sm);
 }
 .center-graph .graph-zoom .icon { width: .875rem; }
+.graph-zoom-level { min-inline-size: 4ch; color: var(--muted); font: .75rem var(--mono); text-align: center; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 .graph-canvas {
@@ -890,10 +903,10 @@ details[open] > summary .tree-chevron { transform: rotate(90deg); }
   --role-test: #7a6a9a; --role-test-bg: #ebe6f3;
   --role-alone: #8a8d85; --role-alone-bg: #eeeeea;
 }
-.graph-key { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem 1rem; padding: .25rem var(--edge) .5rem; font-size: .8125rem; color: var(--muted); }
-.graph-key-hint { flex: 1 1 100%; }
-.graph-key-item { display: inline-flex; align-items: center; gap: .375rem; color: var(--ink); cursor: help; }
-.graph-swatch { display: inline-block; inline-size: .875rem; block-size: .875rem; border: 2px solid; border-radius: 4px; }
+.graph-key { display: flex; flex-wrap: wrap; gap: .25rem .75rem; margin: 0; padding: 0; list-style: none; }
+.graph-key-item { display: inline-flex; align-items: center; gap: .25rem; }
+.graph-key-item[title] { cursor: help; }
+.graph-swatch { inline-size: .625rem; block-size: .625rem; border: 1px solid; border-radius: 3px; }
 .graph-swatch, .graph-role, .graph-kind { border-color: var(--c); background: var(--bg); }
 .role-entry { --c: var(--role-entry); --bg: var(--role-entry-bg); }
 .role-base { --c: var(--role-base); --bg: var(--role-base-bg); }
@@ -1004,26 +1017,6 @@ details[open] > summary .tree-chevron { transform: rotate(90deg); }
   .question-panel:has(> .panel-resize[data-collapsed]) > :not(.panel-resize) { display: none; }
   .panel-resize[data-collapsed] { inset-inline: 0; inline-size: 100%; }
 }
-
-/* "Справка" over the graph: hint and legend live in a popover instead of taking room above the graph */
-.graph-help { margin-inline-start: auto; }
-.graph-help-button { display: inline-flex; align-items: center; gap: .375rem; }
-.graph-help-button .icon { inline-size: 1rem; block-size: 1rem; }
-@container (max-width: 55rem) {
-  .graph-help-button span { display: none; }
-}
-.graph-help-panel {
-  position: absolute; z-index: 5; inset-block-start: calc(100% + .375rem); inset-inline-end: var(--edge);
-  inline-size: min(26rem, calc(100% - 2 * var(--edge))); padding: .75rem .875rem;
-  border: 1px solid var(--control-line); border-radius: var(--radius); background: var(--surface);
-  box-shadow: 0 8px 24px rgb(0 0 0 / .18); font-size: .875rem; line-height: 1.45;
-}
-.graph-help-panel[hidden] { display: none; }
-.graph-help-panel p { margin: 0 0 .5rem; color: var(--ink); }
-.graph-key { display: grid; gap: .5rem; margin: .25rem 0 0; padding: 0; list-style: none; }
-.graph-key-item { display: grid; gap: .125rem; cursor: default; }
-.graph-key-name { display: inline-flex; align-items: center; gap: .5rem; font-weight: 600; color: var(--ink); }
-.graph-key-hint { flex: none; color: var(--muted); font-size: .8125rem; padding-inline-start: 1.375rem; }
 
 /* Choice of AI model in the header */
 .model-switch { position: relative; }
@@ -1200,19 +1193,23 @@ input:not([type='checkbox']):not([type='radio']):focus-visible, select:focus-vis
   .edge-wide { grid-template-columns: minmax(0, 1fr); gap: .75rem; }
   .edge-links { display: none; }
 }
-.graph-controls > input[type='search'] { max-inline-size: 14rem; }
-.graph-order[aria-pressed='true'] { background: var(--selected); border-color: var(--accent); color: var(--selected-ink, var(--ink)); font-weight: 600; }
-.graph-order[hidden] { display: none; }
-
-.graph-more > summary { list-style: none; display: inline-flex; align-items: center; cursor: pointer; border: 1px solid var(--control-line); }
-.graph-more > summary::-webkit-details-marker { display: none; }
-.graph-more-panel {
+.graph-menu > summary { list-style: none; border: 1px solid var(--control-line); }
+.graph-menu > summary::-webkit-details-marker { display: none; }
+.graph-menu > summary .icon { width: .75rem; height: .75rem; transform: rotate(90deg); }
+.graph-menu[open] > summary { background: var(--selected); color: var(--selected-ink); }
+.graph-menu[open] > summary .icon { transform: rotate(-90deg); }
+.graph-menu-panel {
   position: absolute; z-index: 5; inset-block-start: calc(100% + .375rem); inset-inline-start: var(--edge);
   display: grid; gap: .5rem; inline-size: min(22rem, calc(100% - 2 * var(--edge))); padding: .75rem;
   border: 1px solid var(--control-line); border-radius: var(--radius); background: var(--surface);
-  box-shadow: 0 8px 24px rgb(0 0 0 / .18);
+  box-shadow: var(--shadow-md);
 }
-.graph-more-panel select { inline-size: 100%; }
+.graph-menu-panel :is(select, input[type='search']) { inline-size: 100%; }
+.graph-menu-panel :is(label, .hint) { margin: 0; }
+.graph-menu-panel > button { justify-self: start; }
+.graph-options { display: grid; gap: .375rem; padding-block: .375rem; border-block-end: 1px solid var(--line); }
+.graph-options label { display: flex; align-items: center; gap: .375rem; cursor: pointer; }
+.graph-options input { flex: none; width: 1rem; min-height: 0; height: 1rem; margin: 0; padding: 0; accent-color: var(--accent); }
 
 /* AI description trouble is one quiet line, not a box */
 .graph-insight.is-compact {
