@@ -14,11 +14,35 @@ function currentCenter() {
   return mode === 'graph' || mode === 'flow' ? mode : 'code';
 }
 
+function useImportGraph(snapshot, url, active) {
+  const [result, setResult] = useState(null);
+  const [attempt, setAttempt] = useState(0);
+  const current = result?.snapshot === snapshot && result.attempt === attempt ? result : null;
+
+  useEffect(() => {
+    if (!snapshot || !active || current) return;
+    const controller = new AbortController();
+    requestJson(withQuery(url, snapshot), { signal: controller.signal })
+      .then(({ data }) => {
+        if (!controller.signal.aborted) setResult({ snapshot, attempt, data });
+      })
+      .catch((error) => {
+        if (!controller.signal.aborted) setResult({ snapshot, attempt, error: error.message });
+      });
+    return () => controller.abort();
+  }, [snapshot, url, active, current, attempt]);
+
+  return { data: current?.data, error: current?.error, loading: active && !current, retry: () => setAttempt((value) => value + 1) };
+}
+
 function App({ initial }) {
   const [view, setView] = useState(initial);
   const [narrow, setNarrow] = useState(narrowViewport.matches);
-  const [panelOpen, setPanelOpen] = useState(!narrowViewport.matches);
-  const [activeTab, setActiveTab] = useState('questions');
+  const [mobilePanelOpen, setMobilePanelOpen] = useState(false);
+  const [leftCollapsed, setLeftCollapsed] = useState(false);
+  const [rightCollapsed, setRightCollapsed] = useState(false);
+  const [activeTab, setActiveTab] = useState('inspector');
+  const [selectedEdge, setSelectedEdge] = useState(null);
   const [center, setCenter] = useState(currentCenter);
   const [mobileView, setMobileView] = useState(initial.mobileView);
   const [error, setError] = useState('');
@@ -27,10 +51,15 @@ function App({ initial }) {
   const snapshot = useMemo(() => view.snapshot && ({ repository: view.snapshot.repository, sha: view.snapshot.sha }),
     [view.snapshot?.repository, view.snapshot?.sha]);
   const snapshotKey = snapshot ? `${snapshot.repository}@${snapshot.sha}` : '';
+  const panelOpen = narrow ? mobilePanelOpen : !rightCollapsed;
+  const graph = useImportGraph(snapshot, view.urls.graph, center === 'graph'
+    || (panelOpen && activeTab === 'inspector' && /\.py$/i.test(view.selected?.path ?? '')));
   const panelTrigger = useRef(null);
   const panel = useRef(null);
   const resize = useRef(null);
   const splitter = useRef(null);
+  const leftResize = useRef(null);
+  const leftSplitter = useRef(null);
   const source = useRef(null);
   const disclosure = useRef(null);
   const sourceReturn = useRef(null);
@@ -44,33 +73,52 @@ function App({ initial }) {
     narrowViewport.addEventListener('change', update);
     return () => narrowViewport.removeEventListener('change', update);
   }, []);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const handle = resize.current;
     const workspace = handle?.closest('.workspace');
-    if (!handle || !workspace) return;
+    if (!handle || !workspace || !leftResize.current) return;
     const rem = () => parseFloat(getComputedStyle(document.documentElement).fontSize);
-    splitter.current = mountSplitter(handle, {
-      axis: 'x', sign: -1, label: 'Ширина правой панели', storageKey: 'codemap.panel-width',
-      minimum: () => Math.round(19 * rem()),
-      maximum: () => Math.floor(Math.min(38 * rem(), innerWidth * .45)),
-      current: () => Math.round(handle.parentElement.getBoundingClientRect().width),
-      fallback: () => Math.round(24 * rem()),
-      strip: 14,
-      apply: (size) => (size === null ? workspace.style.removeProperty('--question-width') : workspace.style.setProperty('--question-width', `${size}px`)),
-      // The graph keeps its drawing size while the frame changes, otherwise it is cleared on every frame.
-      onDragStart: () => {
-        const { width, height } = workspace.querySelector('.graph-canvas')?.getBoundingClientRect() ?? {};
-        if (width && height) {
-          workspace.style.setProperty('--graph-drag-width', `${width}px`);
-          workspace.style.setProperty('--graph-drag-height', `${height}px`);
-        }
-      },
-      onDragEnd: () => {
-        workspace.style.removeProperty('--graph-drag-width');
-        workspace.style.removeProperty('--graph-drag-height');
-      },
+    function mount(divider, { property, min, max, fraction, defaultWidth, onChange, ...options }) {
+      workspace.style.removeProperty(property);
+      onChange(false);
+      return mountSplitter(divider, {
+        ...options,
+        minimum: () => Math.round(min * rem()),
+        maximum: () => Math.floor(Math.min(max * rem(), innerWidth * fraction)),
+        current: () => Math.round(divider.parentElement.getBoundingClientRect().width),
+        fallback: () => Math.round(defaultWidth * rem()),
+        apply: (size) => {
+          if (size === null) workspace.style.removeProperty(property);
+          else workspace.style.setProperty(property, `${size}px`);
+        },
+        onChange,
+        // Preserve the drawing size during the drag and let ResizeObserver update it on release.
+        onDragStart: () => {
+          const { width, height } = workspace.querySelector('.graph-canvas')?.getBoundingClientRect() ?? {};
+          if (width && height) {
+            workspace.style.setProperty('--graph-drag-width', `${width}px`);
+            workspace.style.setProperty('--graph-drag-height', `${height}px`);
+          }
+        },
+        onDragEnd: () => {
+          workspace.style.removeProperty('--graph-drag-width');
+          workspace.style.removeProperty('--graph-drag-height');
+        },
+      });
+    }
+    splitter.current = mount(handle, {
+      sign: -1, label: 'Ширина правой панели', storageKey: 'codemap.panel-width', property: '--question-width',
+      min: 19, max: 38, fraction: .45, defaultWidth: 24, onChange: setRightCollapsed,
     });
-    return () => { splitter.current?.destroy(); splitter.current = null; };
+    leftSplitter.current = mount(leftResize.current, {
+      sign: 1, label: 'Ширина списка файлов', storageKey: 'codemap.tree-width', property: '--tree-width',
+      min: 10, max: 40, fraction: .30, defaultWidth: 15, onChange: setLeftCollapsed,
+    });
+    return () => {
+      splitter.current.destroy();
+      leftSplitter.current.destroy();
+      splitter.current = leftSplitter.current = null;
+    };
   }, [snapshotKey]);
 
   useEffect(() => {
@@ -89,22 +137,26 @@ function App({ initial }) {
     }
   }, [view.selected, center, mobileView, panelOpen]);
 
-  function openPanel() {
+  function showPanel(tab, restoreFocus = false) {
     if (disclosure.current) disclosure.current.open = false;
-    setPanelOpen(true);
-    splitter.current?.expand();
+    setActiveTab(tab);
+    if (narrowViewport.matches) setMobilePanelOpen(true);
+    else splitter.current?.expand();
     requestAnimationFrame(() => {
       const recent = sourceReturn.current;
       sourceReturn.current = null;
-      const targets = { questions: '#code-question', map: '#map-tab', search: '#code-search' };
-      if (recent?.isConnected && recent.getClientRects().length) recent.focus({ preventScroll: true });
-      else panel.current?.querySelector(targets[activeTab])?.focus({ preventScroll: true });
+      const targets = { inspector: '#inspector-tab', questions: '#code-question', map: '#map-tab', search: '#code-search' };
+      if (restoreFocus && recent?.isConnected && recent.getClientRects().length) recent.focus({ preventScroll: true });
+      else panel.current?.querySelector(targets[tab])?.focus({ preventScroll: true });
     });
   }
 
+  function openPanel() { showPanel(activeTab, true); }
+
   function closePanel() {
     sourceReturn.current = null;
-    setPanelOpen(false);
+    if (narrowViewport.matches) setMobilePanelOpen(false);
+    else splitter.current?.collapse();
     panelTrigger.current?.focus({ preventScroll: true });
   }
 
@@ -124,9 +176,30 @@ function App({ initial }) {
   }
 
   function showTree() {
+    setCenter('code');
     setMobileView('tree');
     history.pushState(null, '', routeFor({ view: 'tree' }));
-    requestAnimationFrame(() => document.querySelector('.tree-link[aria-current="page"]')?.focus({ preventScroll: true }));
+    focusTree();
+  }
+
+  function focusTree() {
+    requestAnimationFrame(() => {
+      const tree = document.getElementById('file-browser');
+      (tree?.querySelector('.tree-link[aria-current="page"]') ?? tree?.querySelector('.tree-row'))?.focus();
+    });
+  }
+
+  function openTree() {
+    if (matchMedia('(max-width: 46rem)').matches) showTree();
+    else {
+      leftSplitter.current?.expand();
+      focusTree();
+    }
+  }
+
+  function closeTree() {
+    leftSplitter.current?.collapse();
+    requestAnimationFrame(() => document.querySelector('.tree-open')?.focus({ preventScroll: true }));
   }
 
   async function readPage(href) {
@@ -146,14 +219,44 @@ function App({ initial }) {
       if (!data) return;
       history.pushState(null, '', href);
       setView(data);
+      setSelectedEdge(null);
       setCenter('code');
       setMobileView('file');
       focusSource.current = true;
       if (narrowViewport.matches && panelOpen) {
         sourceReturn.current = link;
-        setPanelOpen(false);
+        setMobilePanelOpen(false);
       }
     } catch (error) { if (error.name !== 'AbortError') setError(error.message); }
+  }
+
+  async function selectFile(path, fromTree = false) {
+    setSelectedEdge(null);
+    if (fromTree && center !== 'graph') return openFile(routeFor({ file: path }));
+    if (path === view.selected?.path && !view.selected.range) {
+      navigation.current?.abort();
+      return;
+    }
+    setError('');
+    try {
+      const target = routeFor({ file: path });
+      const data = await readPage(target);
+      if (!data) return;
+      const mode = currentCenter();
+      if (mode !== 'code') target.searchParams.set('view', mode);
+      history.pushState(null, '', target);
+      setView(data);
+      setMobileView('file');
+    } catch (error) { if (error.name !== 'AbortError') setError(error.message); }
+  }
+
+  function openInspectedFile(path, { startLine, endLine, trigger } = {}) {
+    return openFile(routeFor({ file: path, start_line: startLine, end_line: endLine }), trigger);
+  }
+
+  function inspectEdge(edge) {
+    setSelectedEdge(edge);
+    if (edge) showPanel('inspector');
   }
 
   useEffect(() => {
@@ -163,6 +266,7 @@ function App({ initial }) {
         const data = await readPage(location.href);
         if (!data) return;
         setView(data);
+        setSelectedEdge(null);
         setMobileView(data.mobileView);
         setCenter(currentCenter());
       } catch (error) { if (error.name !== 'AbortError') setError(error.message); }
@@ -178,10 +282,11 @@ function App({ initial }) {
     history.pushState(null, '', withQuery(view.urls.index, item));
     setView(data);
     setMobileView('tree');
-    setActiveTab('questions');
+    setActiveTab('inspector');
+    setSelectedEdge(null);
     setCenter('code');
     setError('');
-    setPanelOpen(!narrowViewport.matches);
+    setMobilePanelOpen(false);
     sourceReturn.current = null;
   }
 
@@ -189,9 +294,11 @@ function App({ initial }) {
     <Header {...{ view, openSnapshot, panelOpen, openPanel, panelTrigger, disclosure }} pending={pendingImport} recent={recent} setRecent={setRecent}
       setPending={setPendingImport} onCatalog={(data) => setView((current) => ({ ...current, catalog: data.catalog }))} />
     {snapshot && <>
-      <Workbench key={`workbench:${snapshotKey}`} {...{ view, snapshot, center, selectCenter, openFile, showTree, source, error }} />
-      <AssistantPanel key={`panel:${snapshotKey}`} {...{ snapshot, activeTab, setActiveTab, panel, resize, narrow }} urls={view.urls}
-        open={panelOpen} close={closePanel} openSource={openFile} />
+      <Workbench key={`workbench:${snapshotKey}`} {...{ view, snapshot, center, selectCenter, openFile, showTree, source, error,
+        graph, selectFile, inspectEdge, selectedEdge, leftResize, openTree, closeTree, mobileView }} leftOpen={!leftCollapsed} />
+      <AssistantPanel key={`panel:${snapshotKey}`} {...{ snapshot, activeTab, setActiveTab, panel, resize, narrow,
+        graph, selectFile, selectedEdge }} selected={view.selected?.path} urls={view.urls} open={panelOpen} close={closePanel}
+        openSource={openFile} openInspectedFile={openInspectedFile} selectEdge={setSelectedEdge} clearEdge={() => setSelectedEdge(null)} />
     </>}
   </main>;
 }
