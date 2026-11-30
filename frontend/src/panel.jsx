@@ -8,7 +8,7 @@ const stages = {
   searching: 'Ищем фрагменты…', generating: 'Готовим ответ…', verifying: 'Проверяем источники…',
 };
 const tabs = { inspector: 'Инспектор', questions: 'Вопросы', map: 'Карта', search: 'Поиск' };
-const tabNames = Object.keys(tabs);
+export const panelTabNames = Object.keys(tabs);
 
 function Questions({ snapshot, urls, active, openSource }) {
   const [entries, setEntries] = useState(null);
@@ -210,7 +210,7 @@ function Search({ snapshot, urls, active, openSource }) {
   </div>;
 }
 
-export function AssistantPanel({ snapshot, urls, open, activeTab, setActiveTab, close, openSource, panel, resize, narrow,
+export function AssistantPanel({ snapshot, snapshotKey, urls, open, activeTab, setActiveTab, close, openSource, panel, resize, narrow,
   selected, graph, selectFile, openInspectedFile, selectedEdge, selectEdge, clearEdge }) {
   return <aside id="question-panel" ref={panel} className="question-panel" aria-label="Инспектор, вопросы, карта и поиск" hidden={narrow && !open}
     onKeyDown={(event) => { if (open && !event.defaultPrevented && event.key === 'Escape') close(); }}>
@@ -218,8 +218,8 @@ export function AssistantPanel({ snapshot, urls, open, activeTab, setActiveTab, 
       aria-controls="question-panel" tabIndex={narrow ? -1 : 0} />
     <header className="pane-heading question-heading">
       <div className="question-tabs" role="tablist" aria-label="Работа со снимком"
-        onKeyDown={(event) => tabArrow(event, tabNames, activeTab, setActiveTab)}>
-        {tabNames.map((name) => <button className="command" key={name} id={`${name}-tab`} type="button" role="tab"
+        onKeyDown={(event) => tabArrow(event, panelTabNames, activeTab, setActiveTab)}>
+        {panelTabNames.map((name) => <button className="command" key={name} id={`${name}-tab`} type="button" role="tab"
           tabIndex={activeTab === name ? 0 : -1} aria-selected={activeTab === name} aria-controls={`${name}-content`}
           onClick={() => setActiveTab(name)}>{tabs[name]}</button>)}
       </div>
@@ -227,7 +227,7 @@ export function AssistantPanel({ snapshot, urls, open, activeTab, setActiveTab, 
         <Icon name="chevron" />
       </button>
     </header>
-    <Inspector {...{ selected, graph, selectFile, selectedEdge, selectEdge, clearEdge }} active={open && activeTab === 'inspector'}
+    <Inspector {...{ selected, graph, selectFile, selectedEdge, selectEdge, clearEdge, snapshotKey }} active={open && activeTab === 'inspector'}
       openFile={openInspectedFile} />
     <Questions {...{ snapshot, urls, openSource }} active={open && activeTab === 'questions'} />
     <ProjectMap {...{ snapshot, urls, openSource }} active={open && activeTab === 'map'} />

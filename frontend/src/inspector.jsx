@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { fileRole, loadOrder, plural, ROLES } from '../../codemap/static/dependency-layers.mjs';
 import { createEdgeView } from '../../codemap/static/edge-code.mjs';
-import { requestJson, withQuery } from './api.js';
+import { followLink, requestJson, withQuery } from './api.js';
 import { Icon } from './icons.jsx';
 
 const basename = (path) => path.split('/').at(-1);
@@ -49,8 +49,16 @@ function FileInsight({ description }) {
   </section>;
 }
 
-function DetailSection({ title, count, lead, children }) {
-  return <details className="graph-card inspector-section">
+function readSections(key) {
+  try { return JSON.parse(localStorage.getItem(key)) ?? {}; }
+  catch { return {}; }
+}
+
+function DetailSection({ title, count, lead, children, open, onOpenChange }) {
+  return <details className="graph-card inspector-section" open={open} onToggle={(event) => {
+    const expanded = event.currentTarget.open;
+    if (expanded !== open) onOpenChange(expanded);
+  }}>
     <summary><Icon name="chevron" className="inspector-chevron" /><span>{title}</span>
       {count !== undefined && <span className="graph-count">{count}</span>}</summary>
     {lead && <p className="graph-lead">{lead}</p>}
@@ -58,9 +66,10 @@ function DetailSection({ title, count, lead, children }) {
   </details>;
 }
 
-function FileButton({ path, current, selectFile }) {
-  return <button className={`graph-link${current ? ' is-current' : ''}`} type="button" title={path}
-    disabled={current} onClick={() => selectFile(path)}>{basename(path)}</button>;
+function FileLink({ path, href, current, selectFile }) {
+  if (current) return <span className="graph-link is-current" aria-current="page" title={path}>{basename(path)}</span>;
+  return <a className="graph-link inspector-file-link" href={href} title={path} aria-label={`Выбрать файл ${path}`}
+    onClick={(event) => followLink(event, (_, trigger) => selectFile(path, trigger))}>{basename(path)}</a>;
 }
 
 function LineButton({ path, line, openFile }) {
@@ -81,18 +90,18 @@ function SymbolList({ path, symbols, insight, openFile }) {
   </ul>;
 }
 
-function Dependency({ edge, outgoing, openFile, selectFile, showEdge }) {
+function Dependency({ edge, outgoing, fileUrls, openFile, selectFile, showEdge }) {
   const other = outgoing ? edge.target : edge.source;
   return <div className="graph-edge">
     <p className="graph-edge-title">
-      <FileButton path={other} selectFile={selectFile} />
+      <FileLink path={other} href={fileUrls.get(other)} selectFile={selectFile} />
       {edge.names.length > 0 && <>{outgoing ? ' ' : ' импортирует '}<span className="graph-chips">
         {edge.names.map((name) => <code className="graph-chip" key={name}>{name}</code>)}
       </span></>}
       <span className="graph-line"> · </span>
       <button className="graph-link inspector-edge-action" type="button"
         aria-label={`Код связи ${edge.source} → ${edge.target}, стр. ${edge.lines.join(', ')}`}
-        onClick={(event) => showEdge(edge, event.currentTarget)}>стр. {edge.lines.join(', ')}</button>
+        onClick={(event) => showEdge(edge, event.currentTarget)}>Код связи · стр. {edge.lines.join(', ')}</button>
     </p>
     {edge.uses.length > 0 && <ul className="graph-uses" role="list">
       {edge.uses.map(({ owner, name, line }, index) => <li key={`${owner}:${name}:${line}:${index}`}>
@@ -104,15 +113,31 @@ function Dependency({ edge, outgoing, openFile, selectFile, showEdge }) {
   </div>;
 }
 
-function SelectedFile({ path, node, graph, heading, description, openFile, selectFile, showEdge }) {
+function SelectedFile({ path, node, graph, heading, description, openFile, selectFile, showEdge, snapshotKey }) {
+  const storageKey = `codemap.inspector-sections:${snapshotKey}:${path}`;
+  const [sections, setSections] = useState(() => readSections(storageKey));
   const insight = description.result?.insight;
   const symbols = node?.symbols ?? [];
   const edges = graph.data?.edges ?? [];
+  const fileUrls = new Map(graph.data?.nodes.map(({ path, file_url }) => [path, file_url]));
   const outgoing = node ? edges.filter((edge) => edge.source === path).sort((a, b) => firstImport(a) - firstImport(b)) : [];
   const incoming = node ? edges.filter((edge) => edge.target === path).sort((a, b) => firstImport(a) - firstImport(b)) : [];
   const order = node ? loadOrder(path, edges) : [];
   const role = node ? fileRole(path, incoming.length, outgoing.length) : null;
   const isPython = path.toLowerCase().endsWith('.py');
+
+  function sectionState(name, defaultOpen) {
+    return {
+      open: typeof sections[name] === 'boolean' ? sections[name] : defaultOpen,
+      onOpenChange: (open) => {
+        const next = { ...sections, [name]: open };
+        setSections(next);
+        try { localStorage.setItem(storageKey, JSON.stringify(next)); }
+        catch { /* The current file keeps its state when browser storage is unavailable. */ }
+      },
+    };
+  }
+
   return <>
     <header className="graph-details-head">
       <div className="graph-details-title">
@@ -135,21 +160,24 @@ function SelectedFile({ path, node, graph, heading, description, openFile, selec
         {' '}{outgoing.length ? `Использует ${files(outgoing.length)}` : 'Не использует другие файлы проекта'}.
         {' '}{incoming.length ? `Его импортируют ${files(incoming.length)}` : 'Другие файлы его не импортируют'}.</p>
       <DetailSection title="Функции и классы" count={symbols.length}
+        {...sectionState('symbols', Boolean(symbols.length && !incoming.length && !outgoing.length))}
         lead={symbols.length ? '' : 'В файле только код верхнего уровня.'}>
         <SymbolList {...{ path, symbols, insight, openFile }} />
       </DetailSection>
       <DetailSection title="Исходящие зависимости" count={outgoing.length}
+        {...sectionState('outgoing', outgoing.length > 0)}
         lead={outgoing.length ? 'Файлы, к которым обращается этот файл, в порядке импортов.' : 'Файл не импортирует другие файлы проекта.'}>
-        {outgoing.map((edge) => <Dependency key={edge.target} outgoing {...{ edge, openFile, selectFile, showEdge }} />)}
+        {outgoing.map((edge) => <Dependency key={edge.target} outgoing {...{ edge, fileUrls, openFile, selectFile, showEdge }} />)}
       </DetailSection>
       <DetailSection title="Входящие зависимости" count={incoming.length}
+        {...sectionState('incoming', incoming.length > 0)}
         lead={incoming.length ? 'Файлы, которые импортируют выбранный файл.' : 'Другие файлы проекта не импортируют этот файл.'}>
-        {incoming.map((edge) => <Dependency key={edge.source} {...{ edge, openFile, selectFile, showEdge }} />)}
+        {incoming.map((edge) => <Dependency key={edge.source} {...{ edge, fileUrls, openFile, selectFile, showEdge }} />)}
       </DetailSection>
-      <DetailSection title="Порядок загрузки" lead={order.length > 1
+      <DetailSection title="Порядок загрузки" {...sectionState('order', false)} lead={order.length > 1
         ? 'Python подключает файлы по порядку, начиная с зависимостей.' : 'Файл загружается сам по себе.'}>
         {order.length > 1 && <ol className="graph-chain" role="list">
-          {order.map((item) => <li key={item}><FileButton path={item} current={item === path} selectFile={selectFile} /></li>)}
+          {order.map((item) => <li key={item}><FileLink path={item} href={fileUrls.get(item)} current={item === path} selectFile={selectFile} /></li>)}
         </ol>}
       </DetailSection>
     </>}
@@ -198,15 +226,22 @@ function EdgeDetail({ edge, edgeCodeUrl, active, openFile, selectFile, close }) 
     }} /></>;
 }
 
-export function Inspector({ selected, graph, openFile, selectFile, active, selectedEdge, selectEdge, clearEdge }) {
+export function Inspector({ selected, graph, openFile, selectFile, active, selectedEdge, selectEdge, clearEdge, snapshotKey }) {
   const fileBody = useRef(null);
   const edgeBody = useRef(null);
   const heading = useRef(null);
   const edgeTrigger = useRef(null);
+  const focusFile = useRef(null);
   const node = graph.data?.nodes.find(({ path }) => path === selected);
   const description = useFileInsight(graph.data?.insight_url, node?.path, active && !selectedEdge);
 
-  useLayoutEffect(() => { fileBody.current.scrollTop = 0; }, [selected]);
+  useLayoutEffect(() => {
+    fileBody.current.scrollTop = 0;
+    if (active && focusFile.current === selected && document.activeElement === document.body) {
+      heading.current?.focus({ preventScroll: true });
+    }
+    focusFile.current = null;
+  }, [selected]);
   useLayoutEffect(() => {
     if (edgeTrigger.current?.edge !== selectedEdge) edgeTrigger.current = null;
     if (!selectedEdge) return;
@@ -217,6 +252,11 @@ export function Inspector({ selected, graph, openFile, selectFile, active, selec
   function showEdge(edge, trigger) {
     edgeTrigger.current = { edge, trigger };
     selectEdge(edge);
+  }
+
+  function followFile(path, trigger) {
+    focusFile.current = document.activeElement === trigger ? path : null;
+    selectFile(path);
   }
 
   function dismissEdge() {
@@ -233,7 +273,8 @@ export function Inspector({ selected, graph, openFile, selectFile, active, selec
     aria-labelledby="inspector-tab" hidden={!active}>
     <div ref={fileBody} className="question-body inspector-body" role="region" aria-label="Выбранный файл"
       tabIndex={0} hidden={Boolean(selectedEdge)}>
-      {selected ? <SelectedFile key={selected} path={selected} {...{ node, graph, heading, description, openFile, selectFile, showEdge }} />
+      {selected ? <SelectedFile key={selected} path={selected} selectFile={followFile}
+        {...{ node, graph, heading, description, openFile, showEdge, snapshotKey }} />
         : <p className="graph-lead">Выберите файл в дереве или на графе.</p>}
     </div>
     {selectedEdge && <div ref={edgeBody} className="question-body inspector-edge-detail" role="region" aria-label="Связь файлов" tabIndex={0}>
