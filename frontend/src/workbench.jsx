@@ -1,37 +1,10 @@
-import { useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { followLink, tabArrow, withQuery } from './api.js';
+import { useLayoutEffect, useMemo, useState } from 'react';
+import { tabArrow } from './api.js';
 import { Fragments, Icon } from './icons.jsx';
 import { isMarkdown, markdownAnchor, MarkdownPreview } from './markdown.jsx';
 import { ExecutionFlow } from './flow.jsx';
 import { ImportGraph } from './graph-pane.jsx';
-
-function FileTree({ directory, snapshot, index, selected, selectFile, depth = 0, prefix = '' }) {
-  return <ul className="tree" style={{ '--depth': depth }} role="list">
-    {Object.entries(directory.folders).map(([name, child]) => {
-      const branch = `${prefix}${name}/`;
-      return <li key={branch}><Folder name={name} selectedPath={selected?.startsWith(branch) ? selected : null}
-        expanded={depth === 0 && name === 'src'}>
-        <FileTree directory={child} {...{ snapshot, index, selected, selectFile }} depth={depth + 1} prefix={branch} />
-      </Folder></li>;
-    })}
-    {directory.files.map(([name, path]) => <li key={path}>
-      <a className="tree-row tree-link" href={withQuery(index, { ...snapshot, file: path }).href} title={path}
-        aria-current={selected === path ? 'page' : undefined} onClick={(event) => followLink(event, () => selectFile(path, true))}>
-        <Icon name="file" className="entry-icon" /><span className="row-name">{name}</span>
-      </a>
-    </li>)}
-  </ul>;
-}
-
-function Folder({ name, selectedPath, expanded, children }) {
-  const details = useRef(null);
-  useLayoutEffect(() => { if (selectedPath) details.current.open = true; }, [selectedPath]);
-  return <details ref={details} open={expanded || selectedPath ? true : undefined}>
-    <summary className="tree-row"><Icon name="chevron" className="tree-chevron" /><Icon name="folder" className="entry-icon" />
-      <span className="row-name" title={name}>{name}</span></summary>
-    {children}
-  </details>;
-}
+import { FileTreePane } from './file-tree.jsx';
 
 function FileView({ active, selected, paths, snapshot, index, openFile, showTree, source }) {
   const [format, setFormat] = useState(null);
@@ -97,23 +70,8 @@ const centerNames = { graph: 'Граф импортов', flow: 'Ход выпо
 export function Workbench({ view, snapshot, center, selectCenter, selectFile, openFile, showTree, source, error,
   graph, selectedEdge, inspectEdge, leftOpen, leftResize, openTree, closeTree, mobileView }) {
   const selectedPath = view.selected?.path;
-  const tree = useRef(null);
-  useLayoutEffect(() => {
-    const selected = tree.current?.querySelector('.tree-link[aria-current="page"]');
-    if (selected?.getClientRects().length) selected.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-  }, [selectedPath, center, leftOpen, mobileView]);
-
   return <div className="workbench">
-    <nav ref={tree} id="file-browser" className="file-browser" aria-labelledby="files-title">
-      <div ref={leftResize} className="tree-resize" />
-      <div className="pane-heading tree-heading">
-        <h2 id="files-title">Файлы</h2><span className="file-count" title="Всего файлов">{view.snapshot.paths.length}</span>
-        <button className="command tree-close" type="button" onClick={closeTree} aria-controls="file-browser"
-          aria-label="Скрыть дерево файлов" title="Скрыть дерево файлов"><Icon name="chevron" className="back-chevron" /></button>
-      </div>
-      <div className="tree-scroll"><FileTree directory={view.tree} snapshot={snapshot} index={view.urls.index}
-        selected={selectedPath} selectFile={selectFile} /></div>
-    </nav>
+    <FileTreePane {...{ view, snapshot, selectedPath, selectFile, closeTree, leftResize, leftOpen, center, mobileView }} />
     <div className="center-view">
       <header className="pane-heading center-view-bar">
         <button className="command tree-open" type="button" onClick={openTree} aria-controls="file-browser"

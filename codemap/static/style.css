@@ -519,6 +519,7 @@ input[aria-invalid='true'] { border-color: var(--syntax-string); }
   --tree-inset: .5rem;
   --depth-step: .875rem;
   --max-indent: 4rem;
+  grid-template-rows: auto auto minmax(0, 1fr);
   border-inline-end: 1px solid var(--line);
   background: var(--sidebar);
 }
@@ -538,6 +539,11 @@ input[aria-invalid='true'] { border-color: var(--syntax-string); }
 .tree-close { margin-inline-start: auto; }
 .tree-open { display: none; }
 .tree-panel-icon { transform: scaleX(-1); }
+.tree-search { display: flex; align-items: center; gap: var(--panel-gap); padding: .5rem .5rem .125rem; }
+.tree-search input { min-height: var(--command-height); }
+.tree-search input::-webkit-search-cancel-button { appearance: none; }
+.tree-search-clear { font-size: 1.125rem; padding-inline: .375rem; }
+.tree-empty { padding: .375rem .5rem; color: var(--muted); font-size: .8125rem; }
 .tree-scroll { overflow: auto; padding: .375rem .5rem .625rem; }
 
 .tree {

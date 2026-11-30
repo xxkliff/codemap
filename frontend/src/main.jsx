@@ -203,7 +203,8 @@ function App({ initial }) {
   function focusTree() {
     requestAnimationFrame(() => {
       const tree = document.getElementById('file-browser');
-      (tree?.querySelector('.tree-link[aria-current="page"]') ?? tree?.querySelector('.tree-row'))?.focus();
+      const selected = tree?.querySelector('.tree-link[aria-current="page"]');
+      (selected?.getClientRects().length ? selected : tree?.querySelector('#tree-search'))?.focus();
     });
   }
 
