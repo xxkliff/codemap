@@ -1,4 +1,8 @@
 export function dependencyLayers(paths, edges) {
+  return dependencyLayerGroups(paths, edges).map((layer) => layer.flat());
+}
+
+export function dependencyLayerGroups(paths, edges) {
   const imports = new Map(paths.map((path) => [path, new Set()]));
   for (const { source, target } of edges) {
     if (imports.has(source) && imports.has(target)) imports.get(source).add(target);
@@ -64,7 +68,7 @@ export function dependencyLayers(paths, edges) {
     layers[depth] ??= [];
     layers[depth].push(component);
   }
-  return layers.map((layer) => layer.sort(([a], [b]) => (a < b ? -1 : 1)).flat());
+  return layers.map((layer) => layer.sort(([a], [b]) => (a < b ? -1 : 1)));
 }
 
 // Files in the order Python would need them: every dependency comes before its importer.

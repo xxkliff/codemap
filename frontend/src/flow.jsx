@@ -110,13 +110,21 @@ export function ExecutionFlow({ active, snapshot, urls, openFile }) {
     if (!active || loaded.current === key) return;
     loaded.current = key;
     const controller = new AbortController();
+    let settled = false;
     setPending(true);
     setError('');
     requestJson(withQuery(urls.flow, { ...snapshot, entry: entry || undefined }), { signal: controller.signal })
-      .then(({ data }) => { setData(data); setOpened(new Set()); })
+      .then(({ data }) => {
+        if (controller.signal.aborted) return;
+        setData(data);
+        setOpened(new Set());
+      })
       .catch((failure) => { if (!controller.signal.aborted) { setError(failure.message); loaded.current = null; } })
-      .finally(() => { if (!controller.signal.aborted) setPending(false); });
-    return () => controller.abort();
+      .finally(() => { settled = true; if (!controller.signal.aborted) setPending(false); });
+    return () => {
+      controller.abort();
+      if (!settled) loaded.current = null;
+    };
   }, [active, entry, attempt]);
 
   const open = (url) => navigation.current(url);
@@ -156,7 +164,7 @@ export function ExecutionFlow({ active, snapshot, urls, openFile }) {
         <p><strong>Точку входа не нашли.</strong></p>
         <p>Мы ищем блок <code>if __name__ == "__main__"</code>, файл <code>__main__.py</code> или функцию <code>main()</code> в файлах
           <code>main.py</code>, <code>cli.py</code>, <code>app.py</code>. Если проект — библиотека, у него нет одной последовательности запуска:
-          смотрите вкладку «Граф импортов».</p>
+          смотрите вкладку «Граф».</p>
       </div>}
       {data?.steps.length > 0 && <ol className="flow-list" aria-label="Порядок выполнения">
         {data.steps.map((step) => <Step key={step.index} step={step} open={opened.has(step.index)} toggle={() => toggle(step.index)}

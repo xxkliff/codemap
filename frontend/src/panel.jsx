@@ -1,11 +1,13 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { requestJson, streamAnswer, tabArrow, withQuery } from './api.js';
 import { GuideResults, HistoryEntries, MapEntries, SearchResults } from './discovery.jsx';
+import { Icon } from './icons.jsx';
+import { Inspector } from './inspector.jsx';
 
 const stages = {
   searching: 'Ищем фрагменты…', generating: 'Готовим ответ…', verifying: 'Проверяем источники…',
 };
-const tabs = { questions: 'Вопросы', map: 'Карта', search: 'Поиск' };
+const tabs = { inspector: 'Инспектор', questions: 'Вопросы', map: 'Карта', search: 'Поиск' };
 const tabNames = Object.keys(tabs);
 
 function Questions({ snapshot, urls, active, openSource }) {
@@ -208,9 +210,10 @@ function Search({ snapshot, urls, active, openSource }) {
   </div>;
 }
 
-export function AssistantPanel({ snapshot, urls, open, activeTab, setActiveTab, close, openSource, panel, resize, narrow }) {
-  return <aside id="question-panel" ref={panel} className="question-panel" aria-label="Вопросы, карта и поиск" hidden={!open}
-    onKeyDown={(event) => { if (event.key === 'Escape') close(); }}>
+export function AssistantPanel({ snapshot, urls, open, activeTab, setActiveTab, close, openSource, panel, resize, narrow,
+  selected, graph, selectFile, openInspectedFile, selectedEdge, selectEdge, clearEdge }) {
+  return <aside id="question-panel" ref={panel} className="question-panel" aria-label="Инспектор, вопросы, карта и поиск" hidden={narrow && !open}
+    onKeyDown={(event) => { if (open && !event.defaultPrevented && event.key === 'Escape') close(); }}>
     <div ref={resize} className="panel-resize" role="separator" aria-label="Ширина правой панели" aria-orientation="vertical"
       aria-controls="question-panel" tabIndex={narrow ? -1 : 0} />
     <header className="pane-heading question-heading">
@@ -220,8 +223,12 @@ export function AssistantPanel({ snapshot, urls, open, activeTab, setActiveTab, 
           tabIndex={activeTab === name ? 0 : -1} aria-selected={activeTab === name} aria-controls={`${name}-content`}
           onClick={() => setActiveTab(name)}>{tabs[name]}</button>)}
       </div>
-      <button className="command question-dismiss" type="button" onClick={close}>Закрыть</button>
+      <button className="command question-dismiss" type="button" onClick={close} aria-label="Свернуть правую панель" title="Свернуть панель">
+        <Icon name="chevron" />
+      </button>
     </header>
+    <Inspector {...{ selected, graph, selectFile, selectedEdge, selectEdge, clearEdge }} active={open && activeTab === 'inspector'}
+      openFile={openInspectedFile} />
     <Questions {...{ snapshot, urls, openSource }} active={open && activeTab === 'questions'} />
     <ProjectMap {...{ snapshot, urls, openSource }} active={open && activeTab === 'map'} />
     <Search {...{ snapshot, urls, openSource }} active={open && activeTab === 'search'} />
