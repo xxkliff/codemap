@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "esbuild src/main.jsx --bundle --minify --format=esm --jsx=automatic --legal-comments=eof --outfile=../codemap/static/workspace.mjs",
+    "build": "esbuild src/main.jsx --bundle --minify --format=esm --jsx=automatic --legal-comments=eof --outfile=../codemap/static/workspace.mjs && esbuild src/import-graph.mjs --bundle --minify --format=esm --legal-comments=eof --supported:template-literal=false --outfile=../codemap/static/import-graph.mjs",
     "test": "node --test"
   },
   "dependencies": {

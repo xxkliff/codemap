@@ -205,7 +205,7 @@ export function Header({ view, openSnapshot, onCatalog, panelOpen, openPanel, pa
         {catalog}
       </details>
       <button className="command question-trigger" ref={panelTrigger} type="button" aria-controls="question-panel"
-        aria-expanded={panelOpen} onClick={openPanel}><Icon name="panel" /><span>Карта и вопросы</span></button>
+        aria-expanded={panelOpen} onClick={openPanel}><Icon name="panel" /><span>Правая панель</span></button>
       <ModelSwitch url={view.urls?.llm} />
       <ThemeToggle />
     </header>

@@ -1,15 +1,14 @@
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { requestJson, streamAnswer, tabArrow, withQuery } from './api.js';
-import { ASK_EVENT } from './ask.js';
-import { getPlace, subscribePlace } from '../../codemap/static/inspector-place.mjs';
 import { GuideResults, HistoryEntries, MapEntries, SearchResults } from './discovery.jsx';
+import { Icon } from './icons.jsx';
+import { Inspector } from './inspector.jsx';
 
 const stages = {
   searching: 'Ищем фрагменты…', generating: 'Готовим ответ…', verifying: 'Проверяем источники…',
 };
 const tabs = { inspector: 'Инспектор', questions: 'Вопросы', map: 'Карта', search: 'Поиск' };
-const plainTabs = ['questions', 'map', 'search'];
-const inspectorTabs = ['inspector', ...plainTabs];
+export const panelTabNames = Object.keys(tabs);
 
 function Questions({ snapshot, urls, active, openSource }) {
   const [entries, setEntries] = useState(null);
@@ -38,11 +37,6 @@ function Questions({ snapshot, urls, active, openSource }) {
     finally { if (!controller.signal.aborted) setLoading(false); }
   }
 
-  useEffect(() => {
-    const fill = (event) => setQuestion(String(event.detail ?? '').slice(0, 500));
-    window.addEventListener(ASK_EVENT, fill);
-    return () => window.removeEventListener(ASK_EVENT, fill);
-  }, []);
   useEffect(() => {
     loadHistory();
     return () => request.current?.abort();
@@ -216,29 +210,25 @@ function Search({ snapshot, urls, active, openSource }) {
   </div>;
 }
 
-export function AssistantPanel({ snapshot, urls, open, activeTab, setActiveTab, close, openSource, panel, resize, narrow }) {
-  const place = useSyncExternalStore(subscribePlace, getPlace);
-  const tabNames = place === 'right' ? inspectorTabs : plainTabs;
-  useEffect(() => { if (place !== 'right' && activeTab === 'inspector') setActiveTab('questions'); }, [place, activeTab]);
-  return <aside id="question-panel" ref={panel} className="question-panel" aria-label="Вопросы, карта и поиск" hidden={!open}
-    onKeyDown={(event) => { if (event.key === 'Escape') close(); }}>
+export function AssistantPanel({ snapshot, snapshotKey, urls, open, activeTab, setActiveTab, close, openSource, panel, resize, narrow,
+  selected, graph, selectFile, openInspectedFile, selectedEdge, selectEdge, clearEdge }) {
+  return <aside id="question-panel" ref={panel} className="question-panel" aria-label="Инспектор, вопросы, карта и поиск" hidden={narrow && !open}
+    onKeyDown={(event) => { if (open && !event.defaultPrevented && event.key === 'Escape') close(); }}>
     <div ref={resize} className="panel-resize" role="separator" aria-label="Ширина правой панели" aria-orientation="vertical"
       aria-controls="question-panel" tabIndex={narrow ? -1 : 0} />
     <header className="pane-heading question-heading">
       <div className="question-tabs" role="tablist" aria-label="Работа со снимком"
-        onKeyDown={(event) => tabArrow(event, tabNames, activeTab, setActiveTab)}>
-        {tabNames.map((name) => <button className="command" key={name} id={`${name}-tab`} type="button" role="tab"
+        onKeyDown={(event) => tabArrow(event, panelTabNames, activeTab, setActiveTab)}>
+        {panelTabNames.map((name) => <button className="command" key={name} id={`${name}-tab`} type="button" role="tab"
           tabIndex={activeTab === name ? 0 : -1} aria-selected={activeTab === name} aria-controls={`${name}-content`}
           onClick={() => setActiveTab(name)}>{tabs[name]}</button>)}
       </div>
-      <button className="command question-dismiss" type="button" onClick={close}>Закрыть</button>
+      <button className="command question-dismiss" type="button" onClick={close} aria-label="Свернуть правую панель" title="Свернуть панель">
+        <Icon name="chevron" />
+      </button>
     </header>
-    <div id="inspector-content" className="question-tab-panel inspector-tab-panel" role="tabpanel" aria-labelledby="inspector-tab"
-      hidden={!(open && activeTab === 'inspector' && place === 'right')}>
-      <div id="inspector-slot" className="inspector-slot" role="region" aria-label="Описание выбранного файла" tabIndex={-1}>
-        <p className="inspector-empty">Выберите файл или стрелку на графе импортов. Описание появится здесь.</p>
-      </div>
-    </div>
+    <Inspector {...{ selected, graph, selectFile, selectedEdge, selectEdge, clearEdge, snapshotKey }} active={open && activeTab === 'inspector'}
+      openFile={openInspectedFile} />
     <Questions {...{ snapshot, urls, openSource }} active={open && activeTab === 'questions'} />
     <ProjectMap {...{ snapshot, urls, openSource }} active={open && activeTab === 'map'} />
     <Search {...{ snapshot, urls, openSource }} active={open && activeTab === 'search'} />
