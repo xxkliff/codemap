@@ -174,6 +174,25 @@ class GitAvailabilityTests(unittest.TestCase):
                 self.assertIn(fragment, launcher.git_help())
 
 
+class ConnectionResetNoiseTests(unittest.TestCase):
+    def record(self, error):
+        import logging
+        return logging.LogRecord("asyncio", logging.ERROR, __file__, 1, "Exception in callback", None, (type(error), error, None))
+
+    def test_closed_browser_connections_are_not_reported_as_errors(self):
+        from codemap import launcher
+
+        filter_ = launcher.ConnectionResetFilter()
+        self.assertFalse(filter_.filter(self.record(ConnectionResetError(10054, "forcibly closed"))))
+        self.assertFalse(filter_.filter(self.record(ConnectionAbortedError())))
+
+    def test_other_errors_are_still_reported(self):
+        from codemap import launcher
+
+        filter_ = launcher.ConnectionResetFilter()
+        self.assertTrue(filter_.filter(self.record(RuntimeError("real problem"))))
+
+
 class PortableMessageTests(unittest.TestCase):
     def test_missing_key_in_portable_mode_explains_where_to_put_it(self):
         from codemap import qa

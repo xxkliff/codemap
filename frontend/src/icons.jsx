@@ -23,6 +23,20 @@ export function Icon({ name, className = '' }) {
   </svg>;
 }
 
+// "Инспектор" button icon: a window with a right column and a bottom strip; the filled part is where the inspector is now.
+export function InspectorIcon({ place }) {
+  return <svg className="icon inspector-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.25"
+    strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <defs><clipPath id="inspector-clip"><rect x="2" y="3" width="12" height="10" rx="2" /></clipPath></defs>
+    <g clipPath="url(#inspector-clip)" fill="currentColor" stroke="none">
+      {place === 'right' && <rect x="10" y="3" width="4" height="10" />}
+      {place === 'bottom' && <rect x="2" y="9.5" width="12" height="3.5" />}
+    </g>
+    <rect x="2" y="3" width="12" height="10" rx="2" />
+    <path d={place === 'bottom' ? 'M10 3v6.5' : place === 'right' ? 'M2 9.5h8' : 'M10 3v10M2 9.5h8'} />
+  </svg>;
+}
+
 export function Fragments({ parts }) {
   return parts.map(([tone, text], index) => <span className={tone ?? undefined} key={index}>{text}</span>);
 }

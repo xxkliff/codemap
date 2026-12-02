@@ -1,10 +1,44 @@
-import { useLayoutEffect, useMemo, useState } from 'react';
-import { tabArrow } from './api.js';
-import { Fragments, Icon } from './icons.jsx';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { followLink, requestJson, tabArrow, withQuery } from './api.js';
+import { Fragments, Icon, InspectorIcon } from './icons.jsx';
 import { isMarkdown, markdownAnchor, MarkdownPreview } from './markdown.jsx';
+import { mountSplitter } from '../../codemap/static/splitter.mjs';
 import { ExecutionFlow } from './flow.jsx';
-import { ImportGraph } from './graph-pane.jsx';
-import { FileTreePane } from './file-tree.jsx';
+import { Overview } from './overview.jsx';
+import { roleMap } from './repo-map.js';
+import { getPlace, subscribePlace, togglePlace } from '../../codemap/static/inspector-place.mjs';
+import { ROLES } from '../../codemap/static/dependency-layers.mjs';
+
+function FileTree({ directory, snapshot, index, selected, openFile, roles, depth = 0, prefix = '' }) {
+  return <ul className="tree" style={{ '--depth': depth }} role="list">
+    {Object.entries(directory.folders).map(([name, child]) => {
+      const branch = `${prefix}${name}/`;
+      return <li key={branch}><Folder name={name} active={selected?.startsWith(branch)} expanded={depth === 0 && name === 'src'}>
+        <FileTree directory={child} {...{ snapshot, index, selected, openFile, roles }} depth={depth + 1} prefix={branch} />
+      </Folder></li>;
+    })}
+    {directory.files.map(([name, path]) => <li key={path}>
+      <a className="tree-row tree-link" href={withQuery(index, { ...snapshot, file: path }).href} title={path}
+        aria-current={selected === path ? 'page' : undefined} onClick={(event) => followLink(event, openFile)}>
+        {roles.get(path)
+          ? <i className={`entry-icon role-dot role-${roles.get(path)}`} aria-hidden="true" />
+          : <Icon name="file" className="entry-icon" />}
+        <span className="row-name">{name}</span>
+        {roles.get(path) && <span className="sr-only">, {ROLES[roles.get(path)].title}</span>}
+      </a>
+    </li>)}
+  </ul>;
+}
+
+function Folder({ name, active, expanded, children }) {
+  const details = useRef(null);
+  useEffect(() => { if (active) details.current.open = true; }, [active]);
+  return <details ref={details} open={expanded || active ? true : undefined}>
+    <summary className="tree-row"><Icon name="chevron" className="tree-chevron" /><Icon name="folder" className="entry-icon" />
+      <span className="row-name" title={name}>{name}</span></summary>
+    {children}
+  </details>;
+}
 
 function FileView({ active, selected, paths, snapshot, index, openFile, showTree, source }) {
   const [format, setFormat] = useState(null);
@@ -63,36 +97,161 @@ function FileView({ active, selected, paths, snapshot, index, openFile, showTree
   </section>;
 }
 
-const centerModes = ['code', 'graph', 'flow'];
-const centerLabels = { code: 'Код', graph: 'Граф', flow: 'Выполнение' };
-const centerNames = { graph: 'Граф импортов', flow: 'Ход выполнения' };
+function ImportGraph({ active, urls, graph, retryGraph, openFile }) {
+  const [module, setModule] = useState(null);
+  const [moduleError, setModuleError] = useState('');
+  const [helpOpen, setHelpOpen] = useState(false);
+  const place = useSyncExternalStore(subscribePlace, getPlace);
+  const view = useRef(null);
+  const help = useRef(null);
+  const navigation = useRef(openFile);
+  navigation.current = openFile;
 
-export function Workbench({ view, snapshot, center, selectCenter, selectFile, openFile, showTree, source, error,
-  graph, selectedEdge, inspectEdge, leftOpen, leftResize, openTree, closeTree, mobileView }) {
-  const selectedPath = view.selected?.path;
+  useEffect(() => {
+    if (!active || module || moduleError) return;
+    import(urls.graphModule).then(setModule).catch((failure) => setModuleError(failure.message));
+  }, [active, module, moduleError]);
+
+  useEffect(() => {
+    if (!helpOpen) return;
+    const outside = (event) => { if (!help.current?.contains(event.target)) setHelpOpen(false); };
+    document.addEventListener('pointerdown', outside);
+    return () => document.removeEventListener('pointerdown', outside);
+  }, [helpOpen]);
+
+  const data = graph.data;
+  useEffect(() => {
+    if (!module || !data?.nodes.length) return;
+    return module.renderImportGraph(view.current, data, (url) => navigation.current(url));
+  }, [module, data]);
+
+  const error = graph.error || moduleError;
+  const pending = graph.pending || (active && !module && !moduleError);
+  return <div ref={view} id="graph-content" className="graph-view center-graph" role="tabpanel"
+    aria-labelledby="graph-mode-tab" hidden={!active} tabIndex={0}>
+    <form className="graph-controls" hidden={!data?.nodes.length}>
+      <label className="sr-only" htmlFor="graph-query">Найти модуль</label>
+      <input id="graph-query" name="graph-query" type="search" placeholder="Поиск…" autoComplete="off" />
+      <div className="graph-layout" role="group" aria-label="Как расположить файлы">
+        <button className="command" type="button" data-layout="layers" aria-pressed="true">По слоям</button>
+        <button className="command" type="button" data-layout="cose" aria-pressed="false">Свободно</button>
+      </div>
+      <button className="command graph-order" type="button" aria-pressed="true" title="Номера показывают, в каком порядке удобно читать файлы: сверху вниз">Номера</button>
+      <details className="graph-more">
+        <summary className="command">Список файлов</summary>
+        <div className="graph-more-panel">
+          <label htmlFor="graph-file">Модуль</label><select id="graph-file" name="file" />
+          <button className="command" type="submit">Открыть файл</button>
+        </div>
+      </details>
+      <div className="graph-zoom" role="group" aria-label="Масштаб графа">
+        <button className="command graph-zoom-out" type="button" aria-label="Уменьшить"><Icon name="minus" /></button>
+        <button className="command graph-zoom-in" type="button" aria-label="Увеличить"><Icon name="plus" /></button>
+        <button className="command graph-fit" type="button">Уместить</button>
+      </div>
+      <button className="command graph-inspector" type="button" onClick={togglePlace}
+        title={place === 'right' ? 'Инспектор сейчас в правой панели. Нажмите, чтобы вернуть его вниз' : 'Инспектор сейчас под графом. Нажмите, чтобы перенести его в правую панель'}
+        aria-label={`Инспектор: ${place === 'right' ? 'в правой панели' : 'снизу'}. ${place === 'right' ? 'Вернуть вниз' : 'Перенести в правую панель'}`}>
+        <span>Инспектор</span><InspectorIcon place={place} />
+      </button>
+      <div className="graph-help" ref={help} onKeyDown={(event) => {
+        if (event.key === 'Escape' && helpOpen) { event.stopPropagation(); setHelpOpen(false); event.currentTarget.querySelector('button').focus(); }
+      }}>
+        <button className="command graph-help-button" type="button" aria-expanded={helpOpen} aria-controls="graph-help-panel" title="Справка" aria-label="Справка"
+          onClick={() => setHelpOpen(!helpOpen)}><Icon name="help" /><span>Справка</span></button>
+        <div id="graph-help-panel" className="graph-help-panel" hidden={!helpOpen}>
+          <p>{data?.edges.length ? 'Стрелки ведут к импортируемым файлам. Размер узла показывает его связанность по PageRank.' : 'В снимке нет внутренних импортов.'}</p>
+          <p>Нажмите на файл, чтобы увидеть, с чем он связан. Нажмите на стрелку — покажем код, которым два файла соединены.</p>
+          <div className="graph-key-slot" />
+        </div>
+      </div>
+    </form>
+    <div className="graph-feedback">
+      <p className="loading graph-status" role="status">{pending ? 'Загружаем граф…' : data && !data.nodes.length ? 'В снимке нет Python-файлов.' : ''}</p>
+      {error && <><p className="error graph-error" role="alert">{error}</p>
+        <button className="command graph-retry" type="button" onClick={() => { setModuleError(''); retryGraph(); }}>Повторить</button></>}
+      <p className="sr-only graph-selection-status" role="status" />
+    </div>
+    <div className="graph-frame" aria-hidden="true"><div className="graph-canvas" /></div>
+  </div>;
+}
+
+export const centerModes = ['overview', 'code', 'graph', 'flow'];
+const centerLabels = { overview: 'Обзор', code: 'Код', graph: 'Граф', flow: 'Ход выполнения' };
+
+export function Workbench({ view, snapshot, center, selectCenter, openFile, showTree, source, error }) {
+  const tree = useRef(null);
+  const [graph, setGraph] = useState({ data: null, error: '', pending: true });
+  const [attempt, setAttempt] = useState(0);
+  const roles = useMemo(() => roleMap(graph.data), [graph.data]);
+  useEffect(() => {
+    const controller = new AbortController();
+    setGraph((current) => ({ ...current, error: '', pending: true }));
+    requestJson(withQuery(view.urls.graph, snapshot), { signal: controller.signal })
+      .then(({ data }) => setGraph({ data, error: '', pending: false }))
+      .catch((failure) => { if (!controller.signal.aborted) setGraph({ data: null, error: failure.message, pending: false }); });
+    return () => controller.abort();
+  }, [attempt]);
+  useLayoutEffect(() => {
+    const selected = tree.current?.querySelector('.tree-link[aria-current="page"]');
+    if (selected?.getClientRects().length) selected.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }, [view.selected, center]);
+
+  const handle = useRef(null);
+  useEffect(() => {
+    const nav = tree.current;
+    const workspace = nav?.closest('.workspace');
+    if (!handle.current || !workspace) return;
+    const rem = () => parseFloat(getComputedStyle(document.documentElement).fontSize);
+    const splitter = mountSplitter(handle.current, {
+      axis: 'x', sign: 1, label: 'Ширина списка файлов', storageKey: 'codemap.tree-width',
+      minimum: () => Math.round(10 * rem()),
+      maximum: () => Math.floor(Math.min(40 * rem(), innerWidth * .5)),
+      current: () => Math.round(nav.getBoundingClientRect().width),
+      fallback: () => Math.round(15 * rem()),
+      strip: 14,
+      apply: (size) => (size === null ? workspace.style.removeProperty('--tree-width') : workspace.style.setProperty('--tree-width', `${size}px`)),
+      // The graph keeps its drawing size while the frame changes, otherwise it is cleared on every frame.
+      onDragStart: () => {
+        const { width, height } = workspace.querySelector('.graph-canvas')?.getBoundingClientRect() ?? {};
+        if (width && height) {
+          workspace.style.setProperty('--graph-drag-width', `${width}px`);
+          workspace.style.setProperty('--graph-drag-height', `${height}px`);
+        }
+      },
+      onDragEnd: () => {
+        workspace.style.removeProperty('--graph-drag-width');
+        workspace.style.removeProperty('--graph-drag-height');
+      },
+    });
+    return () => splitter.destroy();
+  }, []);
+
   return <div className="workbench">
-    <FileTreePane {...{ view, snapshot, selectedPath, selectFile, closeTree, leftResize, leftOpen, center, mobileView }} />
+    <nav ref={tree} className="file-browser" aria-labelledby="files-title">
+      <div ref={handle} className="tree-resize" />
+      <div className="pane-heading tree-heading"><h2 id="files-title">Файлы</h2><span className="file-count" title="Всего файлов">{view.snapshot.paths.length}</span></div>
+      <div className="tree-scroll"><FileTree directory={view.tree} snapshot={snapshot} index={view.urls.index}
+        selected={view.selected?.path} openFile={openFile} roles={roles} /></div>
+    </nav>
     <div className="center-view">
       <header className="pane-heading center-view-bar">
-        <button className="command tree-open" type="button" onClick={openTree} aria-controls="file-browser"
-          aria-label="Файлы" title="Показать дерево файлов">
-          <Icon name="panel" className="tree-panel-icon" /><span>Файлы</span>
-        </button>
         <div className="center-view-tabs" role="tablist" aria-label="Режим просмотра исходников"
           onKeyDown={(event) => tabArrow(event, centerModes, center, selectCenter)}>
           {centerModes.map((mode) => <button className="command center-view-tab" id={`${mode}-mode-tab`} key={mode} type="button" role="tab"
-            aria-controls={`${mode}-content`} aria-label={centerNames[mode]} aria-selected={center === mode} tabIndex={center === mode ? 0 : -1}
+            aria-controls={`${mode}-content`} aria-selected={center === mode} tabIndex={center === mode ? 0 : -1}
             onClick={() => selectCenter(mode)}>{centerLabels[mode]}</button>)}
         </div>
         {error && <p className="error" role="alert">{error}</p>}
       </header>
+      <Overview active={center === 'overview'} {...{ snapshot, urls: view.urls, graph: graph.data, roles, selectCenter, openFile }}
+        paths={view.snapshot.paths} />
       <div id="code-content" role="tabpanel" aria-labelledby="code-mode-tab" className="center-code" hidden={center !== 'code'}>
         <FileView active={center === 'code'} selected={view.selected} paths={view.snapshot.paths} index={view.urls.index}
           {...{ snapshot, openFile, showTree, source }} />
       </div>
-      <ImportGraph active={center === 'graph'} resource={graph} moduleUrl={view.urls.graphModule}
-        {...{ selectedPath, selectedEdge, selectFile, inspectEdge, openFile }} />
-      <ExecutionFlow active={center === 'flow'} {...{ snapshot, urls: view.urls, openFile }} />
+      <ImportGraph active={center === 'graph'} urls={view.urls} {...{ graph, openFile }} retryGraph={() => setAttempt(attempt + 1)} />
+      <ExecutionFlow active={center === 'flow'} {...{ snapshot, urls: view.urls, openFile, roles }} />
     </div>
   </div>;
 }

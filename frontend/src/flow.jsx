@@ -46,6 +46,10 @@ function Code({ step, children, linesUrl, snapshot, openFile, goTo }) {
       <span>Выполняется: <code>{baseName(step.path)}</code>, строки {step.start}–{step.end}</span>
       <button className="graph-link" type="button" onClick={() => openFile(step.url)}>Открыть файл</button>
     </p>
+    {step.call_url && <p className="flow-caller">
+      Вызвано из {step.caller === 'запуск' ? 'запуска файла' : `${step.caller}()`}:{' '}
+      <button className="graph-link" type="button" onClick={() => openFile(step.call_url)}>{baseName(step.caller_path)}, стр. {step.call_line}</button>
+    </p>}
     {state.error && <p className="error" role="alert">{state.error}</p>}
     {!data && !state.error && <p className="loading">Загружаем код…</p>}
     {data && <div className="code-block" ref={block}>
@@ -67,40 +71,58 @@ function Code({ step, children, linesUrl, snapshot, openFile, goTo }) {
   </div>;
 }
 
-function Step({ step, open, toggle, children, ...rest }) {
-  const callerTitle = step.caller === 'запуск' ? 'запуска файла' : `${step.caller}()`;
-  return <li id={`flow-step-${step.index}`} className={`flow-step flow-${step.kind}${step.repeated ? ' is-repeated' : ''}${open ? ' is-open' : ''}`} style={{ '--depth': step.depth }}>
+function Step({ step, open, dim, toggle, children, ...rest }) {
+  return <li id={`flow-step-${step.index}`} className={`flow-step flow-${step.kind}${step.repeated ? ' is-repeated' : ''}${open ? ' is-open' : ''}${dim ? ' is-dim' : ''}`} style={{ '--depth': step.depth }}>
     <span className="flow-number" aria-hidden="true">{step.index}</span>
     <div className="flow-card">
       <button className="flow-open" type="button" aria-expanded={open} onClick={toggle}
         aria-label={`Шаг ${step.index}: ${stepTitle(step)}, ${step.path}, строки ${step.start}–${step.end}. ${open ? 'Скрыть' : 'Показать'} код`}>
         <span className="flow-title">
-          <span className={`graph-kind flow-kind-${step.kind}`}>{KINDS[step.kind] ?? step.kind}</span>
           <code className="flow-name">{stepTitle(step)}</code>
+          <span className="flow-kind">{KINDS[step.kind] ?? step.kind}</span>
           {step.repeated && <span className="flow-again">уже был выше</span>}
-          <span className="flow-chevron" aria-hidden="true">{open ? '▾' : '▸'}</span>
         </span>
-        <span className="flow-where" title={step.path}>{step.path}<span className="graph-line"> · стр. {step.start}–{step.end}</span></span>
+        <span className="flow-where" title={`${step.path}, строки ${step.start}–${step.end}`}>{baseName(step.path)}:{step.start}–{step.end}</span>
+        <span className="flow-chevron" aria-hidden="true">{open ? '▾' : '▸'}</span>
         {step.doc && <span className="flow-doc">{step.doc}</span>}
       </button>
-      {step.call_url && <p className="flow-caller">
-        вызвано из {callerTitle}{' '}
-        <button className="graph-link" type="button" onClick={() => rest.openFile(step.call_url)}>
-          {baseName(step.caller_path)}, стр. {step.call_line}
-        </button>
-      </p>}
       {open && <Code step={step} children={children} {...rest} />}
     </div>
   </li>;
 }
 
-export function ExecutionFlow({ active, snapshot, urls, openFile }) {
+function FilesOnPath({ steps, roles, focus, setFocus }) {
+  const files = [];
+  for (const step of steps) {
+    const found = files.find((item) => item.path === step.path);
+    if (found) found.count += 1; else files.push({ path: step.path, count: 1 });
+  }
+  return <section className="flow-files" aria-labelledby="flow-files-title">
+    <h3 id="flow-files-title" className="overview-eyebrow">Файлы в этом пути</h3>
+    <ul role="list">
+      {files.map(({ path, count }) => {
+        const role = roles.get(path);
+        return <li key={path}>
+          <button className="command flow-file" type="button" aria-pressed={focus === path} title={path} onClick={() => setFocus(focus === path ? '' : path)}>
+            <i className={role ? `role-dot role-${role}` : 'role-dot'} aria-hidden="true" />
+            <span>{baseName(path)}</span>
+            <span className="flow-file-count" title={`Шагов в этом файле: ${count}`}>{count}</span>
+          </button>
+        </li>;
+      })}
+    </ul>
+    <p className="flow-hint">Нажмите на файл, чтобы выделить его шаги.</p>
+  </section>;
+}
+
+export function ExecutionFlow({ active, snapshot, urls, openFile, roles }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   const [pending, setPending] = useState(false);
   const [entry, setEntry] = useState('');
   const [attempt, setAttempt] = useState(0);
   const [opened, setOpened] = useState(() => new Set());
+  const [focus, setFocus] = useState('');
   const loaded = useRef(null);
   const navigation = useRef(openFile);
   navigation.current = openFile;
@@ -110,21 +132,13 @@ export function ExecutionFlow({ active, snapshot, urls, openFile }) {
     if (!active || loaded.current === key) return;
     loaded.current = key;
     const controller = new AbortController();
-    let settled = false;
     setPending(true);
     setError('');
     requestJson(withQuery(urls.flow, { ...snapshot, entry: entry || undefined }), { signal: controller.signal })
-      .then(({ data }) => {
-        if (controller.signal.aborted) return;
-        setData(data);
-        setOpened(new Set());
-      })
+      .then(({ data }) => { setData(data); setOpened(new Set()); setFocus(''); })
       .catch((failure) => { if (!controller.signal.aborted) { setError(failure.message); loaded.current = null; } })
-      .finally(() => { settled = true; if (!controller.signal.aborted) setPending(false); });
-    return () => {
-      controller.abort();
-      if (!settled) loaded.current = null;
-    };
+      .finally(() => { if (!controller.signal.aborted) setPending(false); });
+    return () => controller.abort();
   }, [active, entry, attempt]);
 
   const open = (url) => navigation.current(url);
@@ -145,35 +159,42 @@ export function ExecutionFlow({ active, snapshot, urls, openFile }) {
         <h2>Что запускается и в каком порядке</h2>
         <p className="flow-lead">
           {data?.steps.length
-            ? <>Читайте сверху вниз: так программа выполняется. Нажмите на шаг — под ним откроется выполняемый код. {steps(data.steps.length)}.</>
+            ? <>Читайте сверху вниз. Нажмите на шаг — под ним откроется выполняемый код. Отступ показывает вложенность вызова. {steps(data.steps.length)}.</>
             : 'Показываем, какие функции вызываются, начиная с точки входа.'}
         </p>
       </div>
-      {entries.length > 1 && <div className="flow-entry">
-        <label htmlFor="flow-entry">Точка входа</label>
-        <select id="flow-entry" value={data.entry} onChange={(event) => setEntry(event.target.value)}>
-          {entries.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
-        </select>
-      </div>}
     </header>
-    <div className="flow-body">
-      <p className="loading flow-status" role="status">{pending ? 'Разбираем код…' : ''}</p>
-      {error && <><p className="error" role="alert">{error}</p>
-        <button className="command graph-retry" type="button" onClick={() => setAttempt(attempt + 1)}>Повторить</button></>}
-      {data && !data.steps.length && !pending && <div className="flow-empty">
-        <p><strong>Точку входа не нашли.</strong></p>
-        <p>Мы ищем блок <code>if __name__ == "__main__"</code>, файл <code>__main__.py</code> или функцию <code>main()</code> в файлах
-          <code>main.py</code>, <code>cli.py</code>, <code>app.py</code>. Если проект — библиотека, у него нет одной последовательности запуска:
-          смотрите вкладку «Граф».</p>
-      </div>}
-      {data?.steps.length > 0 && <ol className="flow-list" aria-label="Порядок выполнения">
-        {data.steps.map((step) => <Step key={step.index} step={step} open={opened.has(step.index)} toggle={() => toggle(step.index)}
-          children={data.steps.filter((item) => item.caller_path && item.caller === (step.name === '<запуск>' ? 'запуск' : step.name) && item.index > step.index && item.depth === step.depth + 1)}
-          linesUrl={data.lines_url} snapshot={snapshot} openFile={open} goTo={goTo} />)}
-      </ol>}
-      {data?.truncated && <p className="flow-note">Цепочка длинная, показали первые шаги. Откройте нужную функцию и смотрите её вызовы в коде.</p>}
-      {data?.steps.length > 0 && <p className="flow-note">Показаны только вызовы функций и классов этого проекта. Вызовы библиотек и встроенных функций пропущены,
-        а порядок определён по тексту кода: ветвления и циклы здесь не различаются.</p>}
+    <div className="flow-layout">
+      {data?.steps.length > 0 && <aside className="flow-side">
+        <section aria-labelledby="flow-entry-title">
+          <h3 id="flow-entry-title" className="overview-eyebrow">Точка входа</h3>
+          {entries.length > 1
+            ? <select id="flow-entry" aria-labelledby="flow-entry-title" value={data.entry} onChange={(event) => setEntry(event.target.value)}>
+              {entries.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
+            </select>
+            : <code className="flow-entry-name">{entries[0]?.label ?? baseName(data.steps[0].path)}</code>}
+        </section>
+        <FilesOnPath steps={data.steps} roles={roles} focus={focus} setFocus={setFocus} />
+      </aside>}
+      <div className="flow-body">
+        <p className="loading flow-status" role="status">{pending ? 'Разбираем код…' : ''}</p>
+        {error && <><p className="error" role="alert">{error}</p>
+          <button className="command graph-retry" type="button" onClick={() => setAttempt(attempt + 1)}>Повторить</button></>}
+        {data && !data.steps.length && !pending && <div className="flow-empty">
+          <p><strong>Точку входа не нашли.</strong></p>
+          <p>Мы ищем блок <code>if __name__ == "__main__"</code>, файл <code>__main__.py</code> или функцию <code>main()</code> в файлах
+            <code>main.py</code>, <code>cli.py</code>, <code>app.py</code>. Если проект — библиотека, у него нет одной последовательности запуска:
+            смотрите вкладку «Граф».</p>
+        </div>}
+        {data?.steps.length > 0 && <ol className="flow-list" aria-label="Порядок выполнения">
+          {data.steps.map((step) => <Step key={step.index} step={step} open={opened.has(step.index)} dim={Boolean(focus) && step.path !== focus} toggle={() => toggle(step.index)}
+            children={data.steps.filter((item) => item.caller_path && item.caller === (step.name === '<запуск>' ? 'запуск' : step.name) && item.index > step.index && item.depth === step.depth + 1)}
+            linesUrl={data.lines_url} snapshot={snapshot} openFile={open} goTo={goTo} />)}
+        </ol>}
+        {data?.truncated && <p className="flow-note">Цепочка длинная, показали первые шаги. Откройте нужную функцию и смотрите её вызовы в коде.</p>}
+        {data?.steps.length > 0 && <p className="flow-note">Показаны только вызовы функций и классов этого проекта. Вызовы библиотек и встроенных функций пропущены,
+          а порядок определён по тексту кода: ветвления и циклы здесь не различаются.</p>}
+      </div>
     </div>
   </section>;
 }

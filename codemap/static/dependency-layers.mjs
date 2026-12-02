@@ -1,8 +1,4 @@
 export function dependencyLayers(paths, edges) {
-  return dependencyLayerGroups(paths, edges).map((layer) => layer.flat());
-}
-
-export function dependencyLayerGroups(paths, edges) {
   const imports = new Map(paths.map((path) => [path, new Set()]));
   for (const { source, target } of edges) {
     if (imports.has(source) && imports.has(target)) imports.get(source).add(target);
@@ -68,7 +64,7 @@ export function dependencyLayerGroups(paths, edges) {
     layers[depth] ??= [];
     layers[depth].push(component);
   }
-  return layers.map((layer) => layer.sort(([a], [b]) => (a < b ? -1 : 1)));
+  return layers.map((layer) => layer.sort(([a], [b]) => (a < b ? -1 : 1)).flat());
 }
 
 // Files in the order Python would need them: every dependency comes before its importer.
@@ -95,7 +91,7 @@ export function loadOrder(start, edges) {
 
 // Where to start reading: the program's entry file first, then the files it imports, in the order
 // of the import lines (breadth first). Tests are left out; only files reachable from the start get a number.
-export function readingOrder(paths, edges, limit = 9) {
+export function readingOrder(paths, edges, limit = 12) {
   const isTest = (path) => /(^|\/)tests?\//.test(path) || /(^|\/)(test_[^/]*|[^/]*_test|conftest)\.py$/.test(path);
   const imports = new Map(paths.map((path) => [path, []]));
   const importers = new Map(paths.map((path) => [path, 0]));
@@ -132,6 +128,24 @@ export function readingOrder(paths, edges, limit = 9) {
     }
   }
   return order.slice(0, limit);
+}
+
+// The numbers follow the picture: top to bottom, left to right, so they never jump around the screen.
+export function layoutNumbers(order, layers) {
+  const wanted = new Set(order);
+  return new Map(layers.flat().filter((path) => wanted.has(path)).map((path, index) => [path, index + 1]));
+}
+
+// Every file that imports `path`, directly or through other files: what a change in it can reach.
+export function impactOf(path, edges) {
+  const importers = new Map();
+  for (const { source, target } of edges) importers.set(target, [...(importers.get(target) ?? []), source]);
+  const seen = new Set([path]);
+  const queue = [path];
+  for (const current of queue) {
+    for (const source of importers.get(current) ?? []) if (!seen.has(source)) { seen.add(source); queue.push(source); }
+  }
+  return queue.slice(1);
 }
 
 export const ROLES = {
