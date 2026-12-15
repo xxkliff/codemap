@@ -5,6 +5,9 @@ import { isMarkdown, markdownAnchor, MarkdownPreview } from './markdown.jsx';
 import { ExecutionFlow } from './flow.jsx';
 import { ImportGraph } from './graph-pane.jsx';
 import { FileTreePane } from './file-tree.jsx';
+import { Overview } from './overview.jsx';
+import { ProjectRoute } from './route.jsx';
+import { roleMap } from './repo-map.js';
 
 function FileView({ active, selected, paths, snapshot, index, openFile, showTree, source }) {
   const [format, setFormat] = useState(null);
@@ -63,13 +66,14 @@ function FileView({ active, selected, paths, snapshot, index, openFile, showTree
   </section>;
 }
 
-const centerModes = ['code', 'graph', 'flow'];
-const centerLabels = { code: 'Код', graph: 'Граф', flow: 'Выполнение' };
-const centerNames = { graph: 'Граф импортов', flow: 'Ход выполнения' };
+const centerModes = ['overview', 'route', 'code', 'graph', 'flow'];
+const centerLabels = { overview: 'Обзор', route: 'Маршрут', code: 'Код', graph: 'Граф', flow: 'Выполнение' };
+const centerNames = { overview: 'Обзор проекта', route: 'Маршрут по проекту', graph: 'Граф импортов', flow: 'Ход выполнения' };
 
 export function Workbench({ view, snapshot, center, selectCenter, selectFile, openFile, showTree, source, error,
   graph, selectedEdge, inspectEdge, leftOpen, leftResize, openTree, closeTree, mobileView }) {
   const selectedPath = view.selected?.path;
+  const roles = useMemo(() => roleMap(graph.data), [graph.data]);
   return <div className="workbench">
     <FileTreePane {...{ view, snapshot, selectedPath, selectFile, closeTree, leftResize, leftOpen, center, mobileView }} />
     <div className="center-view">

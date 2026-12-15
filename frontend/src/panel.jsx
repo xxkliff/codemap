@@ -12,6 +12,34 @@ const stages = {
 const tabs = { inspector: 'Инспектор', questions: 'Вопросы', map: 'Карта', search: 'Поиск' };
 export const panelTabNames = Object.keys(tabs);
 
+function InlineCode({ text }) {
+  return text.split(/`([^`\n]+)`/).map((part, index) => (index % 2 === 0 ? part : <code key={index}>{part}</code>));
+}
+
+// Адрес DeepWiki в тексте ошибки становится ссылкой: по нему репозиторий ставят на индексацию.
+function ErrorText({ text }) {
+  return text.split(/(https:\/\/deepwiki\.com\/[\w./-]+)/).map((part, index) => (index % 2 === 0 ? part
+    : <a key={index} href={part} target="_blank" rel="noopener noreferrer">{part}</a>));
+}
+
+// Ответ внешнего MCP-сервера DeepWiki: он не проверен по снимку, поэтому подписан и вынесен отдельно от своих ответов.
+function WikiEntries({ entries }) {
+  return entries.map(({ question, answer, url, call }, index) => (
+    <article className="question-entry" key={`wiki-${index}`}>
+      <p className="external-label">DeepWiki через MCP · ответ не проверен по строкам снимка</p>
+      <h3>{question}</h3>
+      <p className="external-answer"><InlineCode text={answer} /></p>
+      {url && <a className="command github-link" href={url} target="_blank" rel="noopener noreferrer">
+        <span className="github-label">Открыть в DeepWiki</span><Icon name="external" /></a>}
+      <details className="external-call">
+        <summary>Как вызван MCP</summary>
+        <p>Сервер: <code>{call.server}</code>, инструмент: <code>{call.tool}</code></p>
+        <pre>{JSON.stringify(call.arguments, null, 2)}</pre>
+      </details>
+    </article>
+  ));
+}
+
 function Questions({ snapshot, urls, active, openSource }) {
   const [entries, setEntries] = useState(null);
   const [question, setQuestion] = useState('');

@@ -69,7 +69,7 @@ function App({ initial }) {
   const restoredTab = useMemo(() => savedPanelTab(snapshotKey), [snapshotKey]);
   const activeTab = panelSelection?.snapshotKey === snapshotKey ? panelSelection.tab : restoredTab;
   const panelOpen = narrow ? mobilePanelOpen : !rightCollapsed;
-  const graph = useImportGraph(snapshot, view.urls.graph, center === 'graph'
+  const graph = useImportGraph(snapshot, view.urls.graph, center === 'graph' || center === 'overview'
     || (panelOpen && activeTab === 'inspector' && /\.py$/i.test(view.selected?.path ?? '')));
   const panelTrigger = useRef(null);
   const panel = useRef(null);
@@ -143,24 +143,23 @@ function App({ initial }) {
     function reveal() {
       if (narrowViewport.matches) return;
       setActiveTab('inspector');
-      setPanelOpen(true);
       splitter.current?.expand();
     }
     window.addEventListener(REVEAL_EVENT, reveal);
     return () => window.removeEventListener(REVEAL_EVENT, reveal);
-  }, []);
+  }, [snapshotKey]);
 
   // A question suggested on the overview opens the assistant with the text in its field.
   useEffect(() => {
     function ask() {
       setActiveTab('questions');
-      setPanelOpen(true);
-      splitter.current?.expand();
+      if (narrowViewport.matches) setMobilePanelOpen(true);
+      else splitter.current?.expand();
       requestAnimationFrame(() => requestAnimationFrame(() => document.getElementById('code-question')?.focus({ preventScroll: true })));
     }
     window.addEventListener(ASK_EVENT, ask);
     return () => window.removeEventListener(ASK_EVENT, ask);
-  }, []);
+  }, [snapshotKey]);
 
   useEffect(() => {
     if (snapshot) setRecent(rememberRepository(snapshot.repository));
