@@ -9,6 +9,7 @@ import { ASK_EVENT } from './ask.js';
 import { REVEAL_EVENT } from '../../codemap/static/inspector-place.mjs';
 import { mountSplitter } from '../../codemap/static/splitter.mjs';
 
+const VIEWS = ['overview', 'route', 'graph', 'flow'];
 const narrowViewport = matchMedia('(max-width: 60rem)');
 
 function savedPanelTab(snapshotKey) {
