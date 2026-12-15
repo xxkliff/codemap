@@ -107,21 +107,13 @@ export function ExecutionFlow({ active, snapshot, urls, openFile }) {
     if (!active || loaded.current === key) return;
     loaded.current = key;
     const controller = new AbortController();
-    let settled = false;
     setPending(true);
     setError('');
     requestJson(withQuery(urls.flow, { ...snapshot, entry: entry || undefined }), { signal: controller.signal })
-      .then(({ data }) => {
-        if (controller.signal.aborted) return;
-        setData(data);
-        setOpened(new Set());
-      })
+      .then(({ data }) => { setData(data); setOpened(new Set()); })
       .catch((failure) => { if (!controller.signal.aborted) { setError(failure.message); loaded.current = null; } })
-      .finally(() => { settled = true; if (!controller.signal.aborted) setPending(false); });
-    return () => {
-      controller.abort();
-      if (!settled) loaded.current = null;
-    };
+      .finally(() => { if (!controller.signal.aborted) setPending(false); });
+    return () => controller.abort();
   }, [active, entry, attempt]);
 
   const open = (url) => navigation.current(url);
@@ -151,24 +143,26 @@ export function ExecutionFlow({ active, snapshot, urls, openFile }) {
           {entries.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
         </select></label>}
     </header>
-    <div className="flow-body">
-      <p className="loading flow-status" role="status">{pending ? 'Разбираем код…' : ''}</p>
-      {error && <><p className="error" role="alert">{error}</p>
-        <button className="command graph-retry" type="button" onClick={() => setAttempt(attempt + 1)}>Повторить</button></>}
-      {data && !data.steps.length && !pending && <div className="flow-empty">
-        <p><strong>Точку входа не нашли.</strong></p>
-        <p>Мы ищем блок <code>if __name__ == "__main__"</code>, файл <code>__main__.py</code> или функцию <code>main()</code> в файлах
-          <code>main.py</code>, <code>cli.py</code>, <code>app.py</code>. Если проект — библиотека, у него нет одной последовательности запуска:
-          смотрите вкладку «Граф».</p>
-      </div>}
-      {data?.steps.length > 0 && <ol className="flow-list" aria-label="Порядок выполнения">
-        {data.steps.map((step) => <Step key={step.index} step={step} open={opened.has(step.index)} toggle={() => toggle(step.index)}
-          children={data.steps.filter((item) => item.caller_path && item.caller === (step.name === '<запуск>' ? 'запуск' : step.name) && item.index > step.index && item.depth === step.depth + 1)}
-          linesUrl={data.lines_url} snapshot={snapshot} openFile={open} goTo={goTo} />)}
-      </ol>}
-      {data?.truncated && <p className="flow-note">Цепочка длинная, показали первые шаги. Откройте нужную функцию и смотрите её вызовы в коде.</p>}
-      {data?.steps.length > 0 && <p className="flow-note">Показаны только вызовы функций и классов этого проекта. Вызовы библиотек и встроенных функций пропущены,
-        а порядок определён по тексту кода: ветвления и циклы здесь не различаются.</p>}
+    <div className="flow-layout">
+      <div className="flow-body">
+        <p className="loading flow-status" role="status">{pending ? 'Разбираем код…' : ''}</p>
+        {error && <><p className="error" role="alert">{error}</p>
+          <button className="command graph-retry" type="button" onClick={() => setAttempt(attempt + 1)}>Повторить</button></>}
+        {data && !data.steps.length && !pending && <div className="flow-empty">
+          <p><strong>Точку входа не нашли.</strong></p>
+          <p>Мы ищем блок <code>if __name__ == "__main__"</code>, файл <code>__main__.py</code> или функцию <code>main()</code> в файлах
+            <code>main.py</code>, <code>cli.py</code>, <code>app.py</code>. Если проект — библиотека, у него нет одной последовательности запуска:
+            смотрите вкладку «Граф».</p>
+        </div>}
+        {data?.steps.length > 0 && <ol className="flow-list" aria-label="Порядок выполнения">
+          {data.steps.map((step) => <Step key={step.index} step={step} open={opened.has(step.index)} toggle={() => toggle(step.index)}
+            children={data.steps.filter((item) => item.caller_path && item.caller === (step.name === '<запуск>' ? 'запуск' : step.name) && item.index > step.index && item.depth === step.depth + 1)}
+            linesUrl={data.lines_url} snapshot={snapshot} openFile={open} goTo={goTo} />)}
+        </ol>}
+        {data?.truncated && <p className="flow-note">Цепочка длинная, показали первые шаги. Откройте нужную функцию и смотрите её вызовы в коде.</p>}
+        {data?.steps.length > 0 && <p className="flow-note">Показаны только вызовы функций и классов этого проекта. Вызовы библиотек и встроенных функций пропущены,
+          а порядок определён по тексту кода: ветвления и циклы здесь не различаются.</p>}
+      </div>
     </div>
   </section>;
 }
