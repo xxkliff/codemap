@@ -1588,7 +1588,10 @@ input:not([type='checkbox']):not([type='radio']):focus-visible, select:focus-vis
 /* The graph toolbar has no band of its own: it lies over the top of the canvas, and its empty parts let the pointer through to the graph */
 .center-graph .graph-controls { grid-row: 1; grid-column: 1; position: relative; z-index: 2; align-self: start; border-block-end: 0; background: transparent; pointer-events: none; }
 .center-graph .graph-controls > * { pointer-events: auto; }
-.center-graph .graph-frame { grid-row: 1 / 4; }
+.center-graph .graph-frame { grid-row: 1 / 4; grid-column: 1; }
+/* Status, hint and legend float over the graph; without an explicit column the frame falls into a zero-width implicit one */
+.center-graph .graph-feedback { grid-row: 2; grid-column: 1; align-self: start; position: relative; z-index: 1; background: transparent; pointer-events: none; }
+.center-graph .graph-feedback :is(button, a, .graph-key-item) { pointer-events: auto; }
 /* Over the graph each control keeps a fill of its own; hover, press and the chosen states still win over it */
 :where(.center-graph .graph-controls) .command { background: var(--surface); }
 
