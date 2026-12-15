@@ -107,7 +107,6 @@ export function mountSplitter(handle, {
     limits();
     if (collapsed) { show(); return; }
     if (preferred !== undefined) open(preferred);
-    else handle.setAttribute('aria-valuenow', current());
   }
 
   function reset() {
@@ -142,21 +141,13 @@ export function mountSplitter(handle, {
       return;
     }
     const step = event.shiftKey ? 64 : 16;
-    if (collapsed) {
-      if (event.key === (sign > 0 ? keys.more : keys.less) || event.key === 'End') {
-        event.preventDefault();
-        open(event.key === 'End' ? high : preferred ?? fallback());
-        save();
-      }
-      return;
-    }
-    const base = size ?? (current() || fallback());
+    const base = collapsed ? 0 : size;
     const next = {
-      [keys.less]: base - sign * step, [keys.more]: base + sign * step, Home: low, End: high,
+      [keys.less]: base - sign * step, [keys.more]: base + sign * step, Home: 0, End: high,
     }[event.key];
     if (next === undefined) return;
     event.preventDefault();
-    open(next);
+    follow(next);
     save();
   }, options);
 
@@ -210,7 +201,6 @@ export function mountSplitter(handle, {
 
   return {
     isCollapsed: () => collapsed,
-    collapse: fold,
     // Opens a folded panel at its last size (used by buttons elsewhere that ask for the panel).
     expand() {
       if (!collapsed) return;
