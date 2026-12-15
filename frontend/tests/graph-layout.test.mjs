@@ -1,164 +1,134 @@
-import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
-import { importScope, layoutImports, routeImports } from '../../codemap/static/graph-layout.mjs';
+import test from 'node:test';
 
-test('the graph bundle loads independently of separately cached modules', async () => {
-  const bundle = await readFile(new URL('../../codemap/static/import-graph.mjs', import.meta.url));
-  const { renderImportGraph } = await import(`data:text/javascript;base64,${bundle.toString('base64')}`);
-  assert.equal(typeof renderImportGraph, 'function');
+import { dependencyLayers, layoutNumbers, readingOrder } from '../../codemap/static/dependency-layers.mjs';
+import { badgeImage, bendsAsSegments, clonePositions, distanceToPolyline, folderLabel, positionOf, routeEdges } from '../../codemap/static/graph-layout.mjs';
+
+const edge = (source, target, line = 1) => ({ source, target, lines: [line], names: ['x'], uses: [] });
+const paths = [
+  'src/app/__init__.py', 'src/app/__main__.py', 'src/app/analysis.py', 'src/app/report.py', 'src/app/parsers.py',
+  'src/app/models.py', 'src/app/errors.py', 'tests/test_analysis.py', 'tests/test_cli.py', 'tests/test_parsers.py',
+];
+const edges = [
+  edge('src/app/__main__.py', 'src/app/analysis.py', 5), edge('src/app/__main__.py', 'src/app/report.py', 6),
+  edge('src/app/analysis.py', 'src/app/parsers.py'), edge('src/app/analysis.py', 'src/app/errors.py', 3),
+  edge('src/app/report.py', 'src/app/parsers.py'), edge('src/app/parsers.py', 'src/app/models.py'),
+  edge('src/app/parsers.py', 'src/app/errors.py', 3), edge('src/app/models.py', 'src/app/errors.py'),
+  edge('tests/test_analysis.py', 'src/app/analysis.py'), edge('tests/test_cli.py', 'src/app/__main__.py'),
+  edge('tests/test_parsers.py', 'src/app/parsers.py'), edge('tests/test_parsers.py', 'src/app/errors.py', 2),
+];
+const isTest = (path) => path.startsWith('tests/');
+
+test('folder names of blocks are short', () => {
+  assert.equal(folderLabel(''), 'корень проекта');
+  assert.equal(folderLabel('a/b/c/d'), '…/c/d');
+  assert.equal(folderLabel('src/app'), 'src/app');
 });
 
-const edge = (source, target) => ({ source, target });
-
-test('focused graph includes both import directions through the selected depth', () => {
-  const paths = ['entry', 'selected', 'dependency', 'utility', 'base', 'far', 'isolated'];
-  const edges = [
-    edge('entry', 'selected'), edge('selected', 'dependency'), edge('dependency', 'entry'),
-    edge('dependency', 'utility'), edge('utility', 'base'), edge('base', 'far'),
-  ];
-
-  assert.deepEqual(importScope(paths, edges, 'selected', 1), {
-    paths: paths.slice(0, 3),
-    edges: edges.slice(0, 3),
-  });
-  assert.deepEqual(importScope(paths, edges, 'selected', 2), {
-    paths: paths.slice(0, 4),
-    edges: edges.slice(0, 4),
-  });
-  assert.deepEqual(importScope(paths, edges, 'selected', 3), {
-    paths: paths.slice(0, 5),
-    edges: edges.slice(0, 5),
-  });
-  assert.deepEqual(importScope(paths, edges, 'isolated', 1), { paths: ['isolated'], edges: [] });
-  assert.deepEqual(importScope(paths, edges, 'selected', 'all'), { paths, edges });
-  assert.deepEqual(importScope(paths, edges, 'README.md', 1), { paths, edges });
-});
-
-test('layer positions separate imports vertically and reorder crossings horizontally', () => {
-  const paths = ['a', 'b', 'c', 'd'];
-  const edges = [edge('a', 'd'), edge('b', 'c')];
-  const positions = layoutImports(paths, edges);
-  const [a, b, c, d] = paths.map((path) => positions.get(path));
-
-  assert.equal(a.y, b.y);
-  assert.equal(c.y, d.y);
-  assert.ok(a.y < c.y);
-  assert.equal(a.x, d.x);
-  assert.equal(b.x, c.x);
-  assert.notEqual(a.x, b.x);
-  assert.deepEqual(positions, layoutImports(paths.toReversed(), edges.toReversed()));
-});
-
-test('cycles share a layer and disconnected files get a compact grid', () => {
-  const paths = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j'];
-  const positions = layoutImports(paths, [edge('a', 'b'), edge('b', 'a'), edge('b', 'c')]);
-  assert.equal(positions.get('a').y, positions.get('b').y);
-  assert.notEqual(positions.get('a').x, positions.get('b').x);
-  assert.ok(positions.get('c').y > positions.get('b').y);
-  assert.ok(positions.get('d').y > positions.get('c').y);
-  assert.ok(positions.get('j').y > positions.get('d').y);
-  assert.equal(new Set([...positions.values()].map(({ x, y }) => `${x},${y}`)).size, paths.length);
-});
-
-test('direct import across an intermediate file gets a separate visible route', () => {
-  const paths = ['test_tray.py', 'launcher.py', 'tray.py'];
-  const [testPath, launcher, tray] = paths;
-  const edges = [edge(testPath, launcher), edge(launcher, tray), edge(testPath, tray)];
-  const positions = layoutImports(paths, edges);
-  const routes = routeImports(positions, edges, () => ({ width: 200, height: 50 }));
-
-  assert.deepEqual([...routes.keys()], [edges[2]]);
-  const { weights, distances } = routes.get(edges[2]);
-  assert.equal(weights.length, 4);
-  assert.ok(weights.every((weight, index) => index === 0 || weight > weights[index - 1]));
-  assert.ok(Math.abs(distances[1]) > 114);
-  assert.equal(distances[1], distances[2]);
-  assert.ok(Math.abs(distances[3]) > 30);
-});
-
-test('a long edge within a cycle row goes around the nodes in between', () => {
-  const paths = ['a', 'b', 'c'];
-  const edges = [edge('a', 'b'), edge('b', 'c'), edge('c', 'a'), edge('a', 'c')];
-  const positions = layoutImports(paths, edges);
-  const routes = routeImports(positions, edges, () => ({ width: 200, height: 50 }));
-
-  assert.deepEqual([...routes.keys()], edges.slice(2));
-  for (const { distances } of routes.values()) {
-    assert.equal(distances.length, 2);
-    assert.ok(distances.every((distance) => Math.abs(distance) > 50));
+test('arrows with right angles do not run through other blocks', () => {
+  const layers = dependencyLayers(paths, edges);
+  const boxes = new Map();
+  layers.forEach((layer, row) => layer.forEach((path, column) => {
+    boxes.set(path, { x: (column - (layer.length - 1) / 2) * 236, y: row * 108, w: 180, h: 56 });
+  }));
+  const routes = routeEdges(boxes, edges);
+  assert.equal(routes.length, edges.length);
+  for (const { index, start, end, bends } of routes) {
+    const line = [start, ...bends, end];
+    for (let i = 1; i < line.length; i += 1) {
+      const a = line[i - 1];
+      const b = line[i];
+      assert.ok(a.x === b.x || a.y === b.y, `arrow ${index} has a slanted piece`);
+      for (const [path, box] of boxes) {
+        if (path === edges[index].source || path === edges[index].target) continue;
+        const inside = Math.max(a.x, b.x) > box.x - box.w / 2 && Math.min(a.x, b.x) < box.x + box.w / 2
+          && Math.max(a.y, b.y) > box.y - box.h / 2 && Math.min(a.y, b.y) < box.y + box.h / 2;
+        assert.ok(!inside, `arrow ${index} runs through ${path}`);
+      }
+    }
   }
 });
 
-test('focus keeps transitive importers above and dependencies below the selected file', () => {
-  const paths = ['entry', 'importer', 'focus', 'cycle', 'dependency', 'leaf', 'sibling'];
-  const edges = [
-    edge('entry', 'importer'), edge('importer', 'focus'), edge('focus', 'dependency'),
-    edge('dependency', 'leaf'), edge('sibling', 'dependency'), edge('focus', 'cycle'), edge('cycle', 'focus'),
-  ];
-  const options = { focus: 'focus', viewportWidth: 700, viewportHeight: 500 };
-  const vertical = layoutImports(paths, edges, options);
-
-  assert.deepEqual(vertical.get('focus'), { x: 0, y: 0 });
-  assert.equal(vertical.get('cycle').y, 0);
-  assert.notEqual(vertical.get('cycle').x, 0);
-  assert.ok(vertical.get('entry').y < vertical.get('importer').y);
-  assert.ok(vertical.get('importer').y < 0);
-  assert.ok(vertical.get('dependency').y > 0);
-  assert.ok(vertical.get('leaf').y > vertical.get('dependency').y);
-  assert.notDeepEqual(vertical.get('sibling'), vertical.get('dependency'));
-  assert.deepEqual(vertical, layoutImports(paths.toReversed(), edges.toReversed(), options));
-
-  const horizontal = layoutImports(paths, edges, { ...options, direction: 'horizontal' });
-  assert.deepEqual(horizontal.get('focus'), { x: 0, y: 0 });
-  assert.ok(horizontal.get('entry').x < horizontal.get('importer').x);
-  assert.ok(horizontal.get('importer').x < 0);
-  assert.ok(horizontal.get('dependency').x > 0);
-  assert.ok(horizontal.get('leaf').x > horizontal.get('dependency').x);
+test('arrows that enter one side of a block are spread apart', () => {
+  const boxes = new Map([
+    ['a', { x: 0, y: 0, w: 160, h: 50 }], ['b', { x: 300, y: 0, w: 160, h: 50 }], ['c', { x: 150, y: 200, w: 160, h: 50 }],
+  ]);
+  const routes = routeEdges(boxes, [edge('a', 'c'), edge('b', 'c')]);
+  assert.notEqual(routes[0].end.x, routes[1].end.x);
 });
 
-test('horizontal routing detours along the physical short edge of intermediate nodes', () => {
-  const paths = ['entry', 'through', 'dependency'];
-  const edges = [edge('entry', 'through'), edge('through', 'dependency'), edge('entry', 'dependency')];
-  const direction = 'horizontal';
-  const positions = layoutImports(paths, edges, { direction });
-  const routes = routeImports(positions, edges, () => ({ width: 204, height: 58 }), { direction });
-  assert.deepEqual([...routes.keys()], [edges[2]]);
-  const { distances, weights } = routes.get(edges[2]);
-  assert.equal(distances.length, 4);
-  assert.ok(Math.abs(distances[1]) >= 43);
-  assert.equal(distances[1], distances[2]);
-  assert.ok(weights.every((weight, index) => index === 0 || weight > weights[index - 1]));
+test('bends are described for Cytoscape as place and distance along the line', () => {
+  const from = { x: 0, y: 0 };
+  const to = { x: 100, y: 0 };
+  const { weights, distances } = bendsAsSegments({ bends: [{ x: 25, y: 10 }, { x: 75, y: 10 }], from, to });
+  assert.deepEqual(weights, [0.25, 0.75]);
+  assert.deepEqual(distances, [10, 10]);
 });
 
-test('directory grouping aligns files in each directory across import ranks', () => {
-  const paths = ['src/core/main.py', 'src/core/worker.py', 'src/io/read.py', 'src/io/cache.py'];
-  const [main, worker, read, cache] = paths;
-  const edges = [edge(main, worker), edge(main, read), edge(read, cache)];
-  const positions = layoutImports(paths, edges, { groupByDirectory: true, viewportWidth: 800, viewportHeight: 600 });
-
-  assert.equal(positions.get(main).x, positions.get(worker).x);
-  assert.equal(positions.get(read).x, positions.get(cache).x);
-  assert.ok(Math.abs(positions.get(main).x - positions.get(read).x) > 204);
-  assert.ok(positions.get(read).y < positions.get(cache).y);
+test('a click is measured against every piece of a broken line', () => {
+  const line = [{ x: 0, y: 0 }, { x: 0, y: 100 }, { x: 100, y: 100 }];
+  assert.equal(distanceToPolyline({ x: 3, y: 50 }, line), 3);
+  assert.equal(distanceToPolyline({ x: 60, y: 96 }, line), 4);
+  assert.ok(distanceToPolyline({ x: 60, y: 40 }, line) > 30);
 });
 
-test('overview wraps wide ranks and packs unrelated branches without overlapping file cards', () => {
-  const leaves = Array.from({ length: 36 }, (_, index) => `lib/a${index}.py`);
-  const entries = Array.from({ length: 18 }, (_, index) => `tools/task${index}.py`);
-  const modules = entries.map((path) => path.replace('tools', 'services'));
-  const paths = ['main.py', ...leaves, ...entries, ...modules];
-  const edges = [...leaves.map((path) => edge('main.py', path)),
-    ...entries.map((path, index) => edge(path, modules[index]))];
-  const positions = layoutImports(paths, edges, { viewportWidth: 640, viewportHeight: 600 });
-  const all = [...positions.values()];
-  const width = Math.max(...all.map(({ x }) => x)) - Math.min(...all.map(({ x }) => x));
+test('the number badge is an image that carries the number', () => {
+  const uri = badgeImage(7, '#111', '#fff');
+  assert.ok(uri.startsWith('data:image/svg+xml'));
+  assert.ok(decodeURIComponent(uri).includes('>7</text>'));
+});
 
-  assert.equal(positions.size, paths.length);
-  assert.ok(width < 6 * 244);
-  assert.ok(new Set(leaves.map((path) => positions.get(path).y)).size > 1);
-  for (const { source, target } of edges) assert.ok(positions.get(source).y < positions.get(target).y);
-  for (const [index, a] of all.entries()) {
-    for (const b of all.slice(index + 1)) assert.ok(Math.abs(a.x - b.x) >= 204 || Math.abs(a.y - b.y) >= 58);
+test('blocks standing one under the other are joined by a straight line, not by a small step', () => {
+  const boxes = new Map([
+    ['top', { x: 0, y: 0, w: 180, h: 56 }], ['low', { x: 20, y: 108, w: 180, h: 56 }], ['low2', { x: -30, y: 216, w: 180, h: 56 }],
+  ]);
+  const routes = routeEdges(boxes, [edge('top', 'low'), edge('top', 'low2')]);
+  const first = routes.find((route) => route.index === 0);
+  assert.deepEqual(first.bends, []);
+  assert.equal(first.start.x, first.end.x);
+});
+
+test('no arrow of the sample project has a step shorter than a block width', () => {
+  const layers = dependencyLayers(paths, edges);
+  const boxes = new Map();
+  layers.forEach((layer, row) => layer.forEach((path, column) => {
+    boxes.set(path, { x: (column - (layer.length - 1) / 2) * 236, y: row * 108, w: 180, h: 56 });
+  }));
+  for (const { index, start, end, bends } of routeEdges(boxes, edges)) {
+    const line = [start, ...bends, end];
+    for (let i = 1; i < line.length; i += 1) {
+      const sideways = Math.abs(line[i].x - line[i - 1].x);
+      assert.ok(sideways === 0 || sideways > 40, `arrow ${index} has a small step of ${sideways}px`);
+    }
+  }
+});
+
+test('a view keeps its own copy of the positions, so moving a block cannot change another view', () => {
+  const layers = new Map([['a.py', { x: 0, y: 0 }], ['b.py', { x: 236, y: 108 }]]);
+  const free = clonePositions(layers);
+  free.get('a.py').x = 900; // what a drag does to the object Cytoscape was given
+  assert.deepEqual(layers.get('a.py'), { x: 0, y: 0 });
+
+  const handedOver = positionOf(layers, 'b.py');
+  handedOver.x = -5;
+  handedOver.y = -5;
+  assert.deepEqual(layers.get('b.py'), { x: 236, y: 108 });
+});
+
+test('arrows can be routed for any arrangement the person drags the blocks into', () => {
+  let seed = 12345;
+  const random = () => (seed = (seed * 1664525 + 1013904223) % 4294967296) / 4294967296;
+  for (let round = 0; round < 300; round += 1) {
+    // Blocks may overlap, stand in a column, be placed above the file that imports them or on the very same spot.
+    const boxes = new Map(paths.map((path) => {
+      const spot = round % 7 === 0 ? { x: 0, y: 0 } : { x: Math.round(random() * 900 - 450), y: Math.round(random() * 700 - 350) };
+      return [path, { ...spot, w: 168, h: 52 }];
+    }));
+    const routes = routeEdges(boxes, edges);
+    assert.equal(routes.length, edges.length);
+    for (const route of routes) {
+      const { weights, distances } = bendsAsSegments(route);
+      for (const number of [route.start.x, route.start.y, route.end.x, route.end.y, ...weights, ...distances]) assert.ok(Number.isFinite(number), `round ${round}`);
+    }
   }
 });
