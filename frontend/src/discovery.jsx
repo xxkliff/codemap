@@ -30,11 +30,13 @@ function SourceItem({ source, openSource, children, heading = false, description
     ? String(source.start_line)
     : `${source.start_line}–${source.end_line}`;
 
+  const folder = source.path.slice(0, source.path.lastIndexOf('/') + 1);
+
   return (
     <li className="question-source">
       <a className="command question-file-link" href={source.file_url} onClick={(event) => followLink(event, openSource)}>
         <Icon name="file" />
-        {heading ? <h3 className="search-result-title">{source.path}</h3> : <code className="question-source-path">{source.path}</code>}
+        {heading ? <h3 className="search-result-title">{source.path}</h3> : <code className="question-source-path">{folder && <span className="question-source-folder">{folder}</span>}{source.path.slice(folder.length)}</code>}
         <code className="question-source-lines">{lines}</code>
       </a>
       {description ? <p className="guide-description">{description}</p> : null}

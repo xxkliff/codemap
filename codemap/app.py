@@ -2,8 +2,8 @@ import json
 import re
 import os
 import sqlite3
-from collections.abc import Iterator
-from contextlib import asynccontextmanager, contextmanager
+from collections.abc import Callable, Iterator
+from contextlib import asynccontextmanager, contextmanager, suppress
 from dataclasses import dataclass, field
 from hashlib import sha256
 from pathlib import Path
@@ -19,7 +19,8 @@ from pygments.lexers.python import PythonLexer
 from pygments.token import Comment, Keyword, Name, Number, Operator, String
 from starlette.concurrency import run_in_threadpool
 
-from codemap import dependencies, execution, guide, import_jobs, qa, repository, search, storage
+from codemap import dependencies, deepwiki, execution, guide, import_jobs, qa, repository, route, search, storage
+from codemap import overview as graph_overview
 
 PACKAGE = Path(__file__).resolve().parent
 DEFAULT_DATABASE = PACKAGE.parent / "data" / "codemap.sqlite3"
@@ -49,6 +50,22 @@ class SnapshotIdentity(BaseModel):
 class QuestionRequest(SnapshotIdentity):
     question: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=qa.QUESTION_LIMIT)]
     retrieval_mode: Literal["text", "semantic", "hybrid", "graph"] = "semantic"
+
+
+class DeepWikiRequest(SnapshotIdentity):
+    question: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=qa.QUESTION_LIMIT)]
+
+
+class DeepWikiCall(BaseModel):
+    server: str
+    tool: str
+    arguments: dict[str, str]
+
+
+class DeepWikiResponse(BaseModel):
+    answer: str
+    url: str | None = None
+    call: DeepWikiCall
 
 
 class SearchRequest(SnapshotIdentity):
@@ -123,7 +140,19 @@ class ImportGraphResponse(BaseModel):
     nodes: list[ImportNode]
     edges: list[dependencies.ImportEdge]
     insight_url: str = ""
+    block_insight_url: str = ""
+    edge_insight_url: str = ""
+    link_insight_url: str = ""
     edge_code_url: str = ""
+    overview_url: str = ""
+    # The reading of the AI, when it is already saved: the graph is then drawn complete at once.
+    overview: graph_overview.GraphOverview | None = None
+
+
+class GraphOverviewResponse(BaseModel):
+    available: bool
+    reason: str = ""
+    overview: graph_overview.GraphOverview | None = None
 
 
 class EdgeCodeResponse(BaseModel):
@@ -178,10 +207,43 @@ class ProviderChoice(BaseModel):
     thorough: bool | None = None
 
 
+class RouteStepView(route.RouteStep):
+    lines: list[str]
+    url: str
+    takes: list[str]
+    users: list[str]
+
+
+class RouteView(route.RouteContent):
+    steps: list[RouteStepView]
+
+
+class RouteResponse(BaseModel):
+    available: bool
+    reason: str = ""
+    route: RouteView | None = None
+
+
+# A snapshot has one route; it is kept next to file descriptions under a path no file can have.
+ROUTE_KEY = "route:v1"
+
+
 class FileInsightResponse(BaseModel):
     available: bool
     reason: str = ""
     insight: qa.ModelInsight | None = None
+
+
+class LinkInsightResponse(BaseModel):
+    available: bool
+    reason: str | None = None
+    insight: qa.ModelLinkInsight | None = None
+
+
+class BlockInsightResponse(BaseModel):
+    available: bool
+    reason: str = ""
+    insight: qa.ModelBlockInsight | None = None
 
 
 def build_tree(snapshot: storage.Snapshot) -> Directory:
@@ -294,7 +356,7 @@ LINK_LIMIT = 14
 def recent_dialogue(database: Path, question: QuestionRequest) -> list[dict]:
     """Последние пары «вопрос — ответ» этого снимка: нужны, чтобы понять «а дальше»."""
     entries = storage.question_history(database, question.repository, question.sha)
-    turns = [entry for entry in entries if entry.answer][-HISTORY_TURNS:]
+    turns = [entry for entry in entries if entry.answer and entry.answer != qa.OFF_TOPIC_ANSWER][-HISTORY_TURNS:]
     return [{"question": entry.question, "answer": entry.answer[:HISTORY_ANSWER_LIMIT]} for entry in turns]
 
 
@@ -315,6 +377,8 @@ def planned_chunks(database, question, found, dialogue=None):
         plan = qa.plan_search(question.question, paths, previous) if previous else qa.plan_search(question.question, paths)
     except (qa.ModelUnavailable, qa.InvalidModelResponse):
         return found
+    if plan.off_topic:
+        return None
     known = set(paths)
     chosen = [path for path in dict.fromkeys(plan.paths) if path in known]
     by_path = storage.chunks_for_paths(database, question.repository, question.sha, chosen, per_path)
@@ -371,8 +435,10 @@ def question_steps(request: Request, question: QuestionRequest, database: Path) 
             database, question.repository, question.sha, search_text(question.question, dialogue),
             mode=question.retrieval_mode,
         ).hits
+        off_topic = False
         if qa.planning_enabled():
-            chunks = planned_chunks(database, question, chunks, dialogue)
+            planned = planned_chunks(database, question, chunks, dialogue)
+            off_topic, chunks = planned is None, planned or []
         if chunks:
             yield "generating"
             if detailed:
@@ -381,10 +447,13 @@ def question_steps(request: Request, question: QuestionRequest, database: Path) 
             else:
                 result = qa.ask_ollama(question.question, chunks)
             yield "verifying"
-            if result is not None and result.answer and result.answer.strip():
+            off_topic = result is not None and result.off_topic
+            if result is not None and not off_topic and result.answer and result.answer.strip():
                 sources = verified_sources(result.citations, {chunk.id: chunk for chunk in chunks}, repair=detailed)
                 if sources:
                     answer = qa.answer_text(result.answer, result.citations)
+        if off_topic:
+            answer, sources = qa.OFF_TOPIC_ANSWER, []
         storage.save_question(database, question.repository, question.sha, question.question, answer, sources)
     yield QuestionResponse(answer=answer, sources=source_links(request, question, sources))
 
@@ -442,6 +511,92 @@ def guide_items(
     ranges = [storage.SourceRange(item.path, item.start_line, item.end_line) for item in items]
     return [GuideItemResponse(source=source, description=item.description)
             for item, source in zip(items, source_links(request, snapshot, ranges), strict=True)]
+
+
+def deepwiki_answer(payload: DeepWikiRequest, database: Path) -> DeepWikiResponse:
+    """Вопрос о репозитории снимка уходит на MCP-сервер DeepWiki; ответ не проверяется и не сохраняется в истории."""
+    with snapshot_errors():
+        paths = storage.snapshot_paths(database, payload.repository, payload.sha)
+    if qa.planning_enabled() and not qa.provider_problem():
+        # Посторонний вопрос не уходит наружу. Если своя модель не ответила, DeepWiki спрашивают как есть.
+        with suppress(qa.ModelUnavailable, qa.InvalidModelResponse):
+            if qa.plan_search(payload.question, paths).off_topic:
+                raise HTTPException(422, qa.OFF_TOPIC_ANSWER)
+    try:
+        answer = deepwiki.ask(payload.repository, payload.question)
+    except deepwiki.DeepWikiUnavailable as error:
+        raise HTTPException(502, str(error)) from error
+    return DeepWikiResponse(
+        answer=answer.text, url=answer.url,
+        call=DeepWikiCall(server=answer.server, tool=answer.tool, arguments=answer.arguments),
+    )
+
+
+def insight_answer(
+    database: Path, snapshot: SnapshotIdentity, response: Response, answer_type: type[BaseModel],
+    model: type[BaseModel], prepare: Callable[[], tuple[str, Callable[[], BaseModel]]],
+):
+    """Общий порядок всех объяснений ИИ: проверить модель, взять сохранённое, иначе спросить и сохранить.
+
+    prepare возвращает место объяснения в кэше и функцию, которая спрашивает модель, если там пусто.
+    """
+    response.headers["Cache-Control"] = "no-store"
+    if problem := qa.provider_problem():
+        return answer_type(available=False, reason=f"Описание от ИИ недоступно. {problem}")
+    with snapshot_errors():
+        key, ask = prepare()
+        saved = storage.saved_insight(database, snapshot.repository, snapshot.sha, key)
+        if saved is not None:
+            return answer_type(available=True, insight=model.model_validate_json(saved))
+        insight = ask()
+        storage.save_insight(database, snapshot.repository, snapshot.sha, key, insight.model_dump_json())
+        return answer_type(available=True, insight=insight)
+
+
+def block_key(kind: str, name: str, blocks: list[graph_overview.FileGroup]) -> str:
+    """Место объяснения в кэше зависит и от состава блоков: после нового разбиения старый текст не покажется."""
+    content = json.dumps([[block.name, sorted(block.paths)] for block in blocks], ensure_ascii=False)
+    return f"{kind}:{name}:{sha256(content.encode('utf-8')).hexdigest()[:12]}"
+
+
+def saved_blocks(database: Path, snapshot: SnapshotIdentity) -> graph_overview.GraphOverview | None:
+    overview = storage.saved_graph_overview(database, snapshot.repository, snapshot.sha)
+    return graph_overview.GraphOverview.model_validate_json(overview) if overview is not None else None
+
+
+def route_response(request: Request, snapshot: SnapshotIdentity, database: Path, *, fresh: bool) -> RouteResponse:
+    """Маршрут по проекту: сохранённый или составленный заново. Код шагов всегда берётся из снимка."""
+    identity = (database, snapshot.repository, snapshot.sha)
+    with snapshot_errors():
+        saved = None if fresh else storage.saved_insight(*identity, ROUTE_KEY)
+        if saved is None and (problem := qa.provider_problem()):
+            return RouteResponse(available=False, reason=problem)
+        files = storage.snapshot_python_files(*identity)
+        if saved is None:
+            if not files:
+                return RouteResponse(available=False, reason="В снимке нет Python-файлов: проходить по коду нечего.")
+            content = route.build(snapshot.repository, snapshot.sha, storage.snapshot_readme(*identity), files)
+            storage.save_insight(*identity, ROUTE_KEY, content.model_dump_json())
+        else:
+            content = route.RouteContent.model_validate_json(saved)
+
+    by_path = {file.path: file for file in files}
+    edges = dependencies.import_edges(files)
+    index_url = request.url_for("index")
+    steps = [
+        RouteStepView(
+            **step.model_dump(),
+            lines=dependencies.clipped_lines(by_path[step.path])[0][step.start - 1:step.end],
+            url=str(index_url.include_query_params(
+                file=step.path, repository=snapshot.repository, sha=snapshot.sha,
+                start_line=step.start, end_line=step.end,
+            )),
+            takes=sorted(edge.target for edge in edges if edge.source == step.path),
+            users=sorted(edge.source for edge in edges if edge.target == step.path),
+        )
+        for step in content.steps
+    ]
+    return RouteResponse(available=True, route=RouteView(**content.model_dump(exclude={"steps"}), steps=steps))
 
 
 def create_app(database: Path = DEFAULT_DATABASE) -> FastAPI:
@@ -514,7 +669,10 @@ def create_app(database: Path = DEFAULT_DATABASE) -> FastAPI:
                 "ask": str(request.url_for("stream_question")), "history": str(request.url_for("get_question_history")),
                 "map": str(request.url_for("get_repository_map")), "guide": str(request.url_for("get_guide")),
                 "search": str(request.url_for("search_snapshot")), "graph": str(request.url_for("get_import_graph")),
+                "overview": str(request.url_for("get_graph_overview")),
                 "flow": str(request.url_for("get_execution")),
+                "route": str(request.url_for("get_route")),
+                "deepwiki": str(request.url_for("ask_deepwiki")),
                 "llm": str(request.url_for("get_llm_status")),
                 "graphModule": str(request.url_for("static", path="import-graph.mjs").include_query_params(v=asset_revision)),
             },
@@ -579,6 +737,10 @@ def create_app(database: Path = DEFAULT_DATABASE) -> FastAPI:
             question_stream(request, payload, database), media_type="text/event-stream",
             headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
         )
+
+    @app.post("/question/deepwiki", response_model=DeepWikiResponse)
+    async def ask_deepwiki(payload: DeepWikiRequest) -> DeepWikiResponse:
+        return await run_in_threadpool(deepwiki_answer, payload, database)
 
     @app.get("/question/history", response_model=list[HistoryItem])
     def get_question_history(
@@ -669,12 +831,17 @@ def create_app(database: Path = DEFAULT_DATABASE) -> FastAPI:
         response.headers["Cache-Control"] = "no-store"
         with snapshot_errors():
             files = storage.snapshot_python_files(database, snapshot.repository, snapshot.sha)
+            saved = storage.saved_graph_overview(database, snapshot.repository, snapshot.sha)
         index_url = request.url_for("index")
         edges = dependencies.import_edges(files)
         outgoing = {file.path: set() for file in files}
         for edge in edges:
             outgoing[edge.source].add(edge.target)
         ranks = dependencies.pagerank(outgoing)
+        overview = graph_overview.GraphOverview.model_validate_json(saved) if saved is not None else None
+        # A reading made for an older set of questions is not sent: the page asks for it, and the AI reads the project again.
+        if overview is not None and overview.version < graph_overview.OVERVIEW_VERSION and not qa.provider_problem():
+            overview = None
         return ImportGraphResponse(
             nodes=[
                 ImportNode(path=file.path, file_url=str(index_url.include_query_params(
@@ -687,10 +854,50 @@ def create_app(database: Path = DEFAULT_DATABASE) -> FastAPI:
             insight_url=str(request.url_for("get_file_insight").include_query_params(
                 repository=snapshot.repository, sha=snapshot.sha,
             )),
+            block_insight_url=str(request.url_for("get_block_insight").include_query_params(
+                repository=snapshot.repository, sha=snapshot.sha,
+            )),
+            edge_insight_url=str(request.url_for("get_edge_insight").include_query_params(
+                repository=snapshot.repository, sha=snapshot.sha,
+            )),
+            link_insight_url=str(request.url_for("get_link_insight").include_query_params(
+                repository=snapshot.repository, sha=snapshot.sha,
+            )),
             edge_code_url=str(request.url_for("get_edge_code").include_query_params(
                 repository=snapshot.repository, sha=snapshot.sha,
             )),
+            overview_url=str(request.url_for("get_graph_overview").include_query_params(
+                repository=snapshot.repository, sha=snapshot.sha,
+            )),
+            overview=overview,
         )
+
+    @app.get("/map/graph-overview", response_model=GraphOverviewResponse)
+    def get_graph_overview(
+        response: Response, snapshot: Annotated[SnapshotIdentity, Query()],
+    ) -> GraphOverviewResponse:
+        """Названия, роли, группы и порядок чтения для графа: их определяет ИИ, результат сохраняется."""
+        response.headers["Cache-Control"] = "no-store"
+        with snapshot_errors():
+            saved = storage.saved_graph_overview(database, snapshot.repository, snapshot.sha)
+            old = graph_overview.GraphOverview.model_validate_json(saved) if saved is not None else None
+            if old is not None and old.version >= graph_overview.OVERVIEW_VERSION:
+                return GraphOverviewResponse(available=True, overview=old)
+            if problem := qa.provider_problem():
+                if old is not None:
+                    return GraphOverviewResponse(available=True, overview=old)
+                return GraphOverviewResponse(
+                    available=False, reason=f"Названия и группы от ИИ недоступны. {problem}",
+                )
+            files = storage.snapshot_python_files(database, snapshot.repository, snapshot.sha)
+            try:
+                result = graph_overview.build_overview(files, dependencies.import_edges(files))
+            except (qa.ModelUnavailable, qa.InvalidModelResponse):
+                if old is None:
+                    raise
+                return GraphOverviewResponse(available=True, overview=old) # better the former reading than none
+            storage.save_graph_overview(database, snapshot.repository, snapshot.sha, result.model_dump_json())
+            return GraphOverviewResponse(available=True, overview=result)
 
     @app.get("/map/execution", response_model=ExecutionResponse)
     def get_execution(
@@ -728,6 +935,18 @@ def create_app(database: Path = DEFAULT_DATABASE) -> FastAPI:
                 repository=snapshot.repository, sha=snapshot.sha,
             )),
         )
+
+    @app.get("/map/route", response_model=RouteResponse)
+    def get_route(
+        request: Request, response: Response, snapshot: Annotated[SnapshotIdentity, Query()],
+    ) -> RouteResponse:
+        response.headers["Cache-Control"] = "no-store"
+        return route_response(request, snapshot, database, fresh=False)
+
+    @app.post("/map/route", response_model=RouteResponse)
+    def rebuild_route(request: Request, response: Response, snapshot: SnapshotIdentity) -> RouteResponse:
+        response.headers["Cache-Control"] = "no-store"
+        return route_response(request, snapshot, database, fresh=True)
 
     @app.get("/map/source-lines", response_model=SourceLinesResponse)
     def get_source_lines(
@@ -794,13 +1013,7 @@ def create_app(database: Path = DEFAULT_DATABASE) -> FastAPI:
         response: Response, snapshot: Annotated[SnapshotIdentity, Query()],
         path: Annotated[str, Query(min_length=1, max_length=300)],
     ) -> FileInsightResponse:
-        response.headers["Cache-Control"] = "no-store"
-        if problem := qa.provider_problem():
-            return FileInsightResponse(available=False, reason=f"Описание от ИИ недоступно. {problem}")
-        with snapshot_errors():
-            saved = storage.saved_insight(database, snapshot.repository, snapshot.sha, path)
-            if saved is not None:
-                return FileInsightResponse(available=True, insight=qa.ModelInsight.model_validate_json(saved))
+        def ask() -> qa.ModelInsight:
             files = storage.snapshot_python_files(database, snapshot.repository, snapshot.sha)
             file = next((item for item in files if item.path == path), None)
             if file is None:
@@ -811,9 +1024,82 @@ def create_app(database: Path = DEFAULT_DATABASE) -> FastAPI:
             imported_by = [{"file": edge.source, "names": edge.names} for edge in edges if edge.target == path]
             insight = qa.explain_file(path, file.text, symbols, imports[:20], imported_by[:20])
             known = set(symbols)
-            insight = insight.model_copy(update={"parts": [part for part in insight.parts if part.name in known]})
-            storage.save_insight(database, snapshot.repository, snapshot.sha, path, insight.model_dump_json())
-            return FileInsightResponse(available=True, insight=insight)
+            return insight.model_copy(update={"parts": [part for part in insight.parts if part.name in known]})
+
+        return insight_answer(
+            database, snapshot, response, FileInsightResponse, qa.ModelInsight, lambda: (path, ask),
+        )
+
+    @app.get("/map/block-insight", response_model=BlockInsightResponse)
+    def get_block_insight(
+        response: Response, snapshot: Annotated[SnapshotIdentity, Query()],
+        name: Annotated[str, Query(min_length=1, max_length=200)],
+    ) -> BlockInsightResponse:
+        """Подробное описание одного блока карты. Блоки берутся из сохранённого обзора графа."""
+        def prepare():
+            groups = saved_blocks(database, snapshot)
+            group = next((item for item in groups.groups if item.name == name), None) if groups else None
+            if group is None:
+                raise HTTPException(404, "Такого блока в этом снимке нет.")
+
+            def ask() -> qa.ModelBlockInsight:
+                files = storage.snapshot_python_files(database, snapshot.repository, snapshot.sha)
+                return graph_overview.describe_block(groups, group, files, dependencies.import_edges(files))
+
+            # Block descriptions are kept next to file descriptions; no file of a snapshot has such a path.
+            return block_key("block", name, groups.groups), ask
+
+        return insight_answer(database, snapshot, response, BlockInsightResponse, qa.ModelBlockInsight, prepare)
+
+    @app.get("/map/edge-insight", response_model=LinkInsightResponse)
+    def get_edge_insight(
+        response: Response, snapshot: Annotated[SnapshotIdentity, Query()],
+        source: Annotated[str, Query(min_length=1, max_length=300)],
+        target: Annotated[str, Query(min_length=1, max_length=300)],
+    ) -> LinkInsightResponse:
+        """Зачем один файл берёт код у другого: объяснение стрелки между файлами."""
+        def ask() -> qa.ModelLinkInsight:
+            files = storage.snapshot_python_files(database, snapshot.repository, snapshot.sha)
+            by_path = {file.path: file for file in files}
+            edges = dependencies.import_edges(files)
+            edge = next((item for item in edges if (item.source, item.target) == (source, target)), None)
+            if edge is None:
+                raise HTTPException(404, "Такой связи между файлами нет.")
+            groups = saved_blocks(database, snapshot)
+            return graph_overview.describe_edge(groups, edge, by_path[source], by_path[target])
+
+        return insight_answer(
+            database, snapshot, response, LinkInsightResponse, qa.ModelLinkInsight,
+            lambda: (f"edge:{source}>{target}", ask),
+        )
+
+    @app.get("/map/link-insight", response_model=LinkInsightResponse)
+    def get_link_insight(
+        response: Response, snapshot: Annotated[SnapshotIdentity, Query()],
+        source: Annotated[str, Query(min_length=1, max_length=200)],
+        target: Annotated[str, Query(min_length=1, max_length=200)],
+    ) -> LinkInsightResponse:
+        """Зачем один блок карты берёт код у другого: объяснение объединённой стрелки."""
+        def prepare():
+            groups = saved_blocks(database, snapshot)
+            blocks = {item.name: item for item in groups.groups} if groups else {}
+            missing = HTTPException(404, "Такой связи между блоками нет.")
+            if source not in blocks or target not in blocks:
+                raise missing
+
+            def ask() -> qa.ModelLinkInsight:
+                files = storage.snapshot_python_files(database, snapshot.repository, snapshot.sha)
+                insight = graph_overview.describe_link(
+                    groups, blocks[source], blocks[target], dependencies.import_edges(files),
+                    {file.path: file for file in files},
+                )
+                if insight is None:
+                    raise missing
+                return insight
+
+            return block_key("link", f"{source}>{target}", [blocks[source], blocks[target]]), ask
+
+        return insight_answer(database, snapshot, response, LinkInsightResponse, qa.ModelLinkInsight, prepare)
 
     @app.post("/import", response_class=HTMLResponse)
     def import_snapshot(request: Request, url: Annotated[str, Form()] = ""):

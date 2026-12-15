@@ -264,6 +264,9 @@ def main(argv: list[str] | None = None) -> int:
     settings = root / SETTINGS_NAME
     os.environ["CODEMAP_PORTABLE"] = "1"
     use_bundled_git(root)
+    from codemap.repository import ensure_git_on_path
+
+    ensure_git_on_path()  # Git installed after the PATH of this window was made is still found
     if arguments.self_check:
         return self_check(root)
 

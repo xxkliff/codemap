@@ -1,5 +1,6 @@
 import os
 import re
+import shutil
 import subprocess
 import tokenize
 from dataclasses import dataclass
@@ -66,9 +67,22 @@ def file_url(repository: str, sha: str, path: str, lines: tuple[int, int] | None
     return f"{url}#L{start}" if start == end else f"{url}#L{start}-L{end}"
 
 
+def ensure_git_on_path() -> None:
+    """Git, поставленный уже после запуска программы, не виден в её PATH: ищем его в обычных папках установки Windows."""
+    if os.name != "nt" or shutil.which("git"):
+        return
+    roots = (os.environ.get("ProgramFiles"), os.environ.get("ProgramFiles(x86)"), os.environ.get("LOCALAPPDATA"))
+    for root in filter(None, roots):
+        for folder in (Path(root) / "Git" / "cmd", Path(root) / "Programs" / "Git" / "cmd"):
+            if (folder / "git.exe").is_file():
+                os.environ["PATH"] = str(folder) + os.pathsep + os.environ.get("PATH", "")
+                return
+
+
 def run_git(
     args: list[str], *, directory: Path, input_data: bytes | None = None
 ) -> bytes:
+    ensure_git_on_path()
     env = {key: value for key, value in os.environ.items() if not key.upper().startswith("GIT_")}
     env.update(
         GIT_CONFIG_NOSYSTEM="1",

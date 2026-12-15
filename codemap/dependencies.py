@@ -1,6 +1,7 @@
 import ast
 from collections import defaultdict
 from dataclasses import dataclass, field
+from functools import lru_cache
 from pathlib import PurePosixPath
 
 from codemap.chunking import physical_lines
@@ -58,20 +59,27 @@ MAX_STEP_CODE_LINES = 200
 MAX_LINE_LENGTH = 400
 MAX_USES_PER_EDGE = 30
 MAX_SYMBOLS_PER_FILE = 60
+# How many snapshots keep their parsed imports in memory.
+ANALYZED_SNAPSHOTS = 4
 
 
 def top_level_symbols(file: SourceFile) -> list[Symbol]:
+    return list(parsed_symbols(file))
+
+
+@lru_cache(maxsize=2000)
+def parsed_symbols(file: SourceFile) -> tuple[Symbol, ...]:
     try:
         tree = ast.parse(file.text)
     except (SyntaxError, RecursionError):
-        return []
+        return ()
     symbols = []
     for node in tree.body:
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
             kind = "class" if isinstance(node, ast.ClassDef) else "function"
             doc = (ast.get_docstring(node) or "").strip().split("\n")[0][:120]
             symbols.append(Symbol(node.name, kind, node.lineno, doc))
-    return symbols[:MAX_SYMBOLS_PER_FILE]
+    return tuple(symbols[:MAX_SYMBOLS_PER_FILE])
 
 
 def clipped_lines(file: SourceFile) -> tuple[list[str], bool]:
@@ -180,6 +188,22 @@ def from_target(modules: ModuleIndex, base: ModuleName, name: str) -> str | None
 def import_edges(
     files: list[SourceFile], bindings_out: dict[str, dict[str, tuple[str, str | None]]] | None = None,
 ) -> list[ImportEdge]:
+    """Imports between the files; bindings_out also receives what every file calls the things it imports.
+
+    Parsing a large project takes a second, and the graph, the arrows and every question ask for the same
+    files, so the answer is remembered by their contents: a changed file is parsed again.
+    """
+    edges, bindings = analyzed_imports(tuple(files))
+    if bindings_out is not None:
+        bindings_out.update((path, dict(found)) for path, found in bindings.items())
+    return list(edges)
+
+
+@lru_cache(maxsize=ANALYZED_SNAPSHOTS)
+def analyzed_imports(
+    files: tuple[SourceFile, ...],
+) -> tuple[tuple[ImportEdge, ...], dict[str, dict[str, tuple[str, str | None]]]]:
+    bindings_out: dict[str, dict[str, tuple[str, str | None]]] = {}
     paths = [file.path for file in files]
     root_modules = module_index(paths)
     src_modules = {} if "src/__init__.py" in paths else module_index(paths, "src/")
@@ -231,12 +255,11 @@ def import_edges(
                         elif alias.name != "*":
                             submodule = PurePosixPath(target).stem == alias.name
                             bindings[alias.asname or alias.name] = (target, None if submodule else alias.name)
-        if bindings_out is not None:
-            bindings_out[file.path] = bindings
+        bindings_out[file.path] = bindings
         for target, found in collect_uses(tree, bindings).items():
             uses[file.path, target] = found
 
-    return [
+    return tuple(
         ImportEdge(source, target, sorted(lines), sorted(imported[source, target]), uses.get((source, target), []))
         for (source, target), lines in sorted(edges.items())
-    ]
+    ), bindings_out

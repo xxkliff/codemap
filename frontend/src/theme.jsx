@@ -1,23 +1,87 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Icon } from './icons.jsx';
 
-export function ThemeToggle() {
-  const [dark, setDark] = useState(() => document.documentElement.dataset.theme === 'dark');
+const THEMES = [
+  { id: 'graphite', name: 'Графит', icon: 'contrast' },
+  { id: 'dark', name: 'Тёмная', icon: 'moon' },
+  { id: 'light', name: 'Светлая', icon: 'sun' },
+];
 
-  function toggle() {
-    const theme = dark ? 'light' : 'dark';
-    document.documentElement.dataset.theme = theme;
-    document.querySelector('meta[name="color-scheme"]')?.setAttribute('content', theme);
-    setDark(!dark);
-    try {
-      localStorage.setItem('codemap-theme', theme);
-    } catch {
-      // The current page still supports switching if storage is unavailable.
-    }
+function currentTheme() {
+  const { theme, palette } = document.documentElement.dataset;
+  if (theme !== 'dark') return 'light';
+  return palette === 'graphite' ? 'graphite' : 'dark';
+}
+
+function applyTheme(id) {
+  const root = document.documentElement;
+  const scheme = id === 'light' ? 'light' : 'dark';
+  root.dataset.theme = scheme;
+  if (id === 'graphite') root.dataset.palette = id;
+  else delete root.dataset.palette;
+  document.querySelector('meta[name="color-scheme"]')?.setAttribute('content', scheme);
+}
+
+// Written twice: a cookie is shared by all ports of one address, so the choice survives the launcher taking another port.
+function rememberTheme(id) {
+  document.cookie = `codemap-theme=${id}; path=/; max-age=31536000; samesite=lax`;
+  try {
+    localStorage.setItem('codemap-theme', id);
+  } catch {
+    // The cookie still keeps the choice.
+  }
+}
+
+export function ThemeToggle() {
+  const [theme, setTheme] = useState(currentTheme);
+  const [open, setOpen] = useState(false);
+  const root = useRef(null);
+  const trigger = useRef(null);
+  const current = THEMES.find((item) => item.id === theme);
+
+  useEffect(() => {
+    if (!open) return;
+    root.current.querySelector('[aria-pressed="true"]')?.focus();
+    const outside = (event) => { if (!root.current?.contains(event.target)) setOpen(false); };
+    document.addEventListener('pointerdown', outside);
+    return () => document.removeEventListener('pointerdown', outside);
+  }, [open]);
+
+  function close() {
+    setOpen(false);
+    trigger.current?.focus();
   }
 
-  return <button className="command theme-toggle" type="button" aria-label="Тёмная тема" aria-pressed={dark}
-    title={dark ? 'Включить светлую тему' : 'Включить тёмную тему'} onClick={toggle}>
-    <Icon name={dark ? 'sun' : 'moon'} />
-  </button>;
+  function choose(id) {
+    applyTheme(id);
+    rememberTheme(id);
+    setTheme(id);
+    close();
+  }
+
+  function keys(event) {
+    if (!open) return;
+    if (event.key === 'Escape') { event.stopPropagation(); close(); return; }
+    const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
+    if (!step) return;
+    event.preventDefault();
+    const options = [...root.current.querySelectorAll('.theme-option')];
+    options[(options.indexOf(document.activeElement) + step + options.length) % options.length].focus();
+  }
+
+  const label = `Тема: ${current.name}`;
+  return <div className="theme-switch" ref={root} onKeyDown={keys}
+    onBlur={(event) => { if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setOpen(false); }}>
+    <button ref={trigger} className="command theme-toggle" type="button" aria-label={label} title={label}
+      aria-expanded={open} aria-controls="theme-menu" onClick={() => setOpen(!open)}>
+      <Icon name={current.icon} />
+    </button>
+    <div id="theme-menu" className="theme-menu" role="group" aria-label="Тема оформления" hidden={!open}>
+      {THEMES.map((item) => <button key={item.id} className="command theme-option" type="button"
+        aria-pressed={item.id === theme} onClick={() => choose(item.id)}>
+        <Icon name={item.icon} /><span>{item.name}</span>
+        {item.id === theme && <Icon name="check" className="theme-check" />}
+      </button>)}
+    </div>
+  </div>;
 }

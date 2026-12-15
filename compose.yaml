@@ -7,6 +7,8 @@ services:
     depends_on:
       - ollama
     environment:
+      CODEMAP_LLM_API_KEY: ${CODEMAP_LLM_API_KEY:-}
+      CODEMAP_LLM_PROVIDER: ${CODEMAP_LLM_PROVIDER:-}
       CODEMAP_OLLAMA_URL: http://ollama:11434
       CODEMAP_OLLAMA_ALLOWED_HOST: ollama
       CODEMAP_OLLAMA_MODEL: ${CODEMAP_OLLAMA_MODEL:-qwen3:4b}

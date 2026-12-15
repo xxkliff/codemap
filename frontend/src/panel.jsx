@@ -1,5 +1,7 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { requestJson, streamAnswer, tabArrow, withQuery } from './api.js';
+import { ASK_EVENT } from './ask.js';
+import { getPlace, subscribePlace } from '../../codemap/static/inspector-place.mjs';
 import { GuideResults, HistoryEntries, MapEntries, SearchResults } from './discovery.jsx';
 import { Icon } from './icons.jsx';
 import { Inspector } from './inspector.jsx';
@@ -18,6 +20,8 @@ function Questions({ snapshot, urls, active, openSource }) {
   const [loading, setLoading] = useState(true);
   const [stage, setStage] = useState('');
   const [pending, setPending] = useState(false);
+  const [wiki, setWiki] = useState([]);
+  const [wikiPending, setWikiPending] = useState(false);
   const body = useRef(null);
   const input = useRef(null);
   const send = useRef(null);
@@ -37,6 +41,11 @@ function Questions({ snapshot, urls, active, openSource }) {
     finally { if (!controller.signal.aborted) setLoading(false); }
   }
 
+  useEffect(() => {
+    const fill = (event) => setQuestion(String(event.detail ?? '').slice(0, 500));
+    window.addEventListener(ASK_EVENT, fill);
+    return () => window.removeEventListener(ASK_EVENT, fill);
+  }, []);
   useEffect(() => {
     loadHistory();
     return () => request.current?.abort();
@@ -74,23 +83,45 @@ function Questions({ snapshot, urls, active, openSource }) {
     }
   }
 
+  async function askWiki() {
+    const value = question.trim();
+    if (!value || loading || pending || wikiPending) { if (!value) setError('Введите вопрос.'); return; }
+    setError('');
+    setWikiPending(true);
+    try {
+      const { data } = await requestJson(urls.deepwiki, { method: 'POST', body: { ...snapshot, question: value } });
+      scrollRequested.current = true;
+      setWiki((previous) => [...previous, { ...data, question: value }]);
+      setQuestion('');
+    } catch (error) { setError(error.message); }
+    finally { setWikiPending(false); }
+  }
+
+  useLayoutEffect(() => {
+    if (wiki.length && body.current?.clientHeight) body.current.scrollTop = body.current.scrollHeight;
+  }, [wiki]);
+
   return <div id="questions-content" className="question-tab-panel" role="tabpanel" aria-labelledby="questions-tab" hidden={!active}>
     <div ref={body} className="question-body" role="region" aria-label="История вопросов" tabIndex={0}>
-      <p className="loading history-status" role="status">{loading ? 'Загружаем историю…' : entries?.length === 0 ? 'В этом снимке пока нет вопросов' : ''}</p>
+      <p className="loading history-status" role="status">{loading ? 'Загружаем историю…' : entries?.length === 0 && !wiki.length ? 'В этом снимке пока нет вопросов' : ''}</p>
       {loadError && <><p className="error" role="alert">{loadError}</p>
         <button className="command" type="button" onClick={loadHistory} disabled={pending}>Повторить</button></>}
-      <div className="question-entries"><HistoryEntries entries={entries ?? []} openSource={openSource} /></div>
+      <div className="question-entries"><HistoryEntries entries={entries ?? []} openSource={openSource} /><WikiEntries entries={wiki} /></div>
     </div>
     <form className="question-form" onSubmit={submit}>
       <label htmlFor="code-question">Вопрос к текущему снимку</label>
       <div className="form-row">
         <input ref={input} id="code-question" name="question" maxLength={500} autoComplete="off" enterKeyHint="send"
-          required value={question} readOnly={pending} onChange={(event) => setQuestion(event.target.value)}
+          required value={question} readOnly={pending || wikiPending} onChange={(event) => setQuestion(event.target.value)}
           placeholder={snapshot.repository === 'pallets/click' ? 'Где Click преобразует значение опции в целое число?' : 'Где обрабатывается входное значение?'} />
-        <button ref={send} className="import-button" type="submit" disabled={loading || pending}>Спросить</button>
+        <div className="question-actions">
+          <button className="command" type="button" onClick={askWiki} disabled={loading || pending || wikiPending}
+            title="Тот же вопрос уйдёт на внешний MCP-сервер DeepWiki. Ответ не проверяется по снимку.">Спросить у DeepWiki</button>
+          <button ref={send} className="import-button" type="submit" disabled={loading || pending || wikiPending}>Спросить</button>
+        </div>
       </div>
-      <p className="loading question-status" role="status">{stages[stage]}</p>
-      {error && <p className="error question-error" role="alert">{error}</p>}
+      <p className="loading question-status" role="status">{wikiPending ? 'Спрашиваем DeepWiki через MCP…' : stages[stage]}</p>
+      {error && <p className="error question-error" role="alert"><ErrorText text={error} /></p>}
     </form>
   </div>;
 }

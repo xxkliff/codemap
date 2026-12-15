@@ -12,8 +12,11 @@ const stages = {
 
 const whenOpened = (time) => new Date(time).toLocaleString('ru-RU', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
 
-function Catalog({ view, openSnapshot, onCatalog, focusDisclosure, pending, setPending, recent, setRecent }) {
+const examples = ['pallets/click', 'octocat/hello-world'];
+
+function Catalog({ view, openSnapshot, onCatalog, focusDisclosure, pending, setPending, recent, setRecent, start }) {
   const [url, setUrl] = useState(view.initialImport.url);
+  const field = useRef(null);
   const [error, setError] = useState(view.initialImport.message);
   const [progress, setProgress] = useState('');
   const [confirming, setConfirming] = useState(null);
@@ -35,7 +38,7 @@ function Catalog({ view, openSnapshot, onCatalog, focusDisclosure, pending, setP
         job = (await requestJson(result.location)).data;
       }
       if (job.stage === 'failed') throw new Error(job.message);
-      await openSnapshot({ repository: job.repository, sha: job.sha });
+      await openSnapshot({ repository: job.repository, sha: job.sha }, setProgress);
       setUrl('');
     } catch (error) {
       setError(error.message);
@@ -47,9 +50,13 @@ function Catalog({ view, openSnapshot, onCatalog, focusDisclosure, pending, setP
   }
 
   async function open(item) {
+    if (pending) return;
     setError('');
-    try { await openSnapshot({ repository: item.repository, sha: item.sha }); }
+    setPending(true);
+    setProgress('Открываем проект…');
+    try { await openSnapshot({ repository: item.repository, sha: item.sha }, setProgress); }
     catch (error) { setError(error.message); }
+    finally { setPending(false); setProgress(''); }
   }
 
   async function remove(item) {
@@ -76,7 +83,7 @@ function Catalog({ view, openSnapshot, onCatalog, focusDisclosure, pending, setP
       aria-busy={pending || undefined}>
       <label htmlFor="repo-url">URL репозитория GitHub</label>
       <div className="form-row">
-        <input id="repo-url" name="url" type="url" maxLength={300} spellCheck={false} autoComplete="off"
+        <input id="repo-url" ref={field} name="url" type="url" maxLength={300} spellCheck={false} autoComplete="off"
           placeholder="https://github.com/owner/repo" value={url} onChange={(event) => setUrl(event.target.value)}
           aria-describedby="import-hint" required />
         <button className="import-button" type="submit" disabled={pending}>Импортировать</button>
@@ -86,6 +93,11 @@ function Catalog({ view, openSnapshot, onCatalog, focusDisclosure, pending, setP
         <span>До {view.limits.files.toLocaleString('ru-RU')} файлов, {view.limits.lines.toLocaleString('ru-RU')} строк и {maxMiB} МБ текста</span>
       </p>
     </form>
+    {start && <div className="start-examples">
+      <span>Попробуйте на примере:</span>
+      {examples.map((name) => <button key={name} className="command example-repository" type="button" disabled={pending}
+        onClick={() => { setUrl(`https://github.com/${name}`); setError(''); field.current?.focus(); }}>{name}</button>)}
+    </div>}
     {error && <p className="error" role="alert">{error}</p>}
     <p className="loading import-status" role="status">{progress}</p>
     {recent.length > 0 && <section className="snapshot-catalog history-list" aria-labelledby="history-title">
@@ -175,15 +187,23 @@ function Commit({ sha }) {
 export function Header({ view, openSnapshot, onCatalog, panelOpen, openPanel, panelTrigger, disclosure, pending, setPending, recent, setRecent }) {
   const { snapshot } = view;
   const focusDisclosure = () => { if (disclosure.current) disclosure.current.open = true; };
-  const catalog = <Catalog {...{ view, openSnapshot, onCatalog, focusDisclosure, pending, setPending, recent, setRecent }} />;
-  if (!snapshot) return <section className="repository-panel empty" aria-labelledby="empty-title">
+  const catalog = <Catalog {...{ view, openSnapshot, onCatalog, focusDisclosure, pending, setPending, recent, setRecent }} start={!snapshot} />;
+  if (!snapshot) return <section className="repository-panel empty start-screen" aria-labelledby="empty-title">
     <header className="panel-heading">
-      <h1 id="empty-title">{view.catalog.length || recent.length ? 'Выберите снимок' : 'Снимков пока нет'}</h1>
       <span className="brand">CodeMap</span>
       <ModelSwitch url={view.urls?.llm} />
       <ThemeToggle />
     </header>
+    <div className="start-intro">
+      <h1 id="empty-title">Разберитесь в незнакомом Python-репозитории</h1>
+      <p>CodeMap покажет, откуда начинать читать, как файлы зависят друг от друга, и ответит на вопросы со ссылками на строки кода.</p>
+    </div>
     {catalog}
+    <ol className="start-steps" aria-label="Как это работает">
+      <li><strong>Вставьте ссылку</strong><span>CodeMap скачает снимок репозитория и прочитает файлы.</span></li>
+      <li><strong>Откроется обзор</strong><span>Что делает проект, с чего начать, какие файлы главные.</span></li>
+      <li><strong>Читайте и спрашивайте</strong><span>Граф, ход выполнения и вопросы к ИИ со ссылками на код.</span></li>
+    </ol>
   </section>;
 
   const [owner, repo] = snapshot.repository.split('/');

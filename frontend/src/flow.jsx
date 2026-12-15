@@ -46,6 +46,10 @@ function Code({ step, children, linesUrl, snapshot, openFile, goTo }) {
       <span>Выполняется: <code>{baseName(step.path)}</code>, строки {step.start}–{step.end}</span>
       <button className="graph-link" type="button" onClick={() => openFile(step.url)}>Открыть файл</button>
     </p>
+    {step.call_url && <p className="flow-caller">
+      Вызвано из {step.caller === 'запуск' ? 'запуска файла' : `${step.caller}()`}:{' '}
+      <button className="graph-link" type="button" onClick={() => openFile(step.call_url)}>{baseName(step.caller_path)}, стр. {step.call_line}</button>
+    </p>}
     {state.error && <p className="error" role="alert">{state.error}</p>}
     {!data && !state.error && <p className="loading">Загружаем код…</p>}
     {data && <div className="code-block" ref={block}>
@@ -68,27 +72,20 @@ function Code({ step, children, linesUrl, snapshot, openFile, goTo }) {
 }
 
 function Step({ step, open, toggle, children, ...rest }) {
-  const callerTitle = step.caller === 'запуск' ? 'запуска файла' : `${step.caller}()`;
   return <li id={`flow-step-${step.index}`} className={`flow-step flow-${step.kind}${step.repeated ? ' is-repeated' : ''}${open ? ' is-open' : ''}`} style={{ '--depth': step.depth }}>
     <span className="flow-number" aria-hidden="true">{step.index}</span>
     <div className="flow-card">
       <button className="flow-open" type="button" aria-expanded={open} onClick={toggle}
         aria-label={`Шаг ${step.index}: ${stepTitle(step)}, ${step.path}, строки ${step.start}–${step.end}. ${open ? 'Скрыть' : 'Показать'} код`}>
         <span className="flow-title">
-          <span className={`graph-kind flow-kind-${step.kind}`}>{KINDS[step.kind] ?? step.kind}</span>
           <code className="flow-name">{stepTitle(step)}</code>
+          <span className="flow-kind">{KINDS[step.kind] ?? step.kind}</span>
           {step.repeated && <span className="flow-again">уже был выше</span>}
-          <span className="flow-chevron" aria-hidden="true">{open ? '▾' : '▸'}</span>
         </span>
-        <span className="flow-where" title={step.path}>{step.path}<span className="graph-line"> · стр. {step.start}–{step.end}</span></span>
+        <span className="flow-where" title={`${step.path}, строки ${step.start}–${step.end}`}>{baseName(step.path)}:{step.start}–{step.end}</span>
+        <span className="flow-chevron" aria-hidden="true">{open ? '▾' : '▸'}</span>
         {step.doc && <span className="flow-doc">{step.doc}</span>}
       </button>
-      {step.call_url && <p className="flow-caller">
-        вызвано из {callerTitle}{' '}
-        <button className="graph-link" type="button" onClick={() => rest.openFile(step.call_url)}>
-          {baseName(step.caller_path)}, стр. {step.call_line}
-        </button>
-      </p>}
       {open && <Code step={step} children={children} {...rest} />}
     </div>
   </li>;
@@ -145,16 +142,14 @@ export function ExecutionFlow({ active, snapshot, urls, openFile }) {
         <h2>Что запускается и в каком порядке</h2>
         <p className="flow-lead">
           {data?.steps.length
-            ? <>Читайте сверху вниз: так программа выполняется. Нажмите на шаг — под ним откроется выполняемый код. {steps(data.steps.length)}.</>
+            ? <>Читайте сверху вниз. Нажмите на шаг — под ним откроется выполняемый код. Отступ показывает вложенность вызова. {steps(data.steps.length)}.</>
             : 'Показываем, какие функции вызываются, начиная с точки входа.'}
         </p>
       </div>
-      {entries.length > 1 && <div className="flow-entry">
-        <label htmlFor="flow-entry">Точка входа</label>
+      {entries.length > 1 && <label className="flow-entry-pick">Откуда начать
         <select id="flow-entry" value={data.entry} onChange={(event) => setEntry(event.target.value)}>
           {entries.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
-        </select>
-      </div>}
+        </select></label>}
     </header>
     <div className="flow-body">
       <p className="loading flow-status" role="status">{pending ? 'Разбираем код…' : ''}</p>

@@ -86,6 +86,9 @@ export function Workbench({ view, snapshot, center, selectCenter, selectFile, op
         </div>
         {error && <p className="error" role="alert">{error}</p>}
       </header>
+      <Overview active={center === 'overview'} {...{ snapshot, urls: view.urls, graph: graph.data, roles, selectCenter, openFile }}
+        paths={view.snapshot.paths} />
+      <ProjectRoute active={center === 'route'} {...{ snapshot, urls: view.urls, openFile, selectCenter }} />
       <div id="code-content" role="tabpanel" aria-labelledby="code-mode-tab" className="center-code" hidden={center !== 'code'}>
         <FileView active={center === 'code'} selected={view.selected} paths={view.snapshot.paths} index={view.urls.index}
           {...{ snapshot, openFile, showTree, source }} />

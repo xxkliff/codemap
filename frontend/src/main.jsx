@@ -5,6 +5,8 @@ import { Header } from './catalog.jsx';
 import { AssistantPanel, panelTabNames } from './panel.jsx';
 import { Workbench } from './workbench.jsx';
 import { loadHistory, rememberRepository } from './history.js';
+import { ASK_EVENT } from './ask.js';
+import { REVEAL_EVENT } from '../../codemap/static/inspector-place.mjs';
 import { mountSplitter } from '../../codemap/static/splitter.mjs';
 
 const narrowViewport = matchMedia('(max-width: 60rem)');
@@ -20,8 +22,10 @@ function savedPanelTab(snapshotKey) {
 }
 
 function currentCenter() {
-  const mode = new URLSearchParams(location.search).get('view');
-  return mode === 'graph' || mode === 'flow' ? mode : 'code';
+  const query = new URLSearchParams(location.search);
+  const mode = query.get('view');
+  if (VIEWS.includes(mode)) return mode;
+  return query.get('file') || mode ? 'code' : 'overview';
 }
 
 function useImportGraph(snapshot, url, active) {
@@ -133,6 +137,30 @@ function App({ initial }) {
     };
   }, [snapshotKey]);
 
+  // The inspector sits in the right panel: show it when a file or an arrow is selected (not over the graph on a phone).
+  useEffect(() => {
+    function reveal() {
+      if (narrowViewport.matches) return;
+      setActiveTab('inspector');
+      setPanelOpen(true);
+      splitter.current?.expand();
+    }
+    window.addEventListener(REVEAL_EVENT, reveal);
+    return () => window.removeEventListener(REVEAL_EVENT, reveal);
+  }, []);
+
+  // A question suggested on the overview opens the assistant with the text in its field.
+  useEffect(() => {
+    function ask() {
+      setActiveTab('questions');
+      setPanelOpen(true);
+      splitter.current?.expand();
+      requestAnimationFrame(() => requestAnimationFrame(() => document.getElementById('code-question')?.focus({ preventScroll: true })));
+    }
+    window.addEventListener(ASK_EVENT, ask);
+    return () => window.removeEventListener(ASK_EVENT, ask);
+  }, []);
+
   useEffect(() => {
     if (snapshot) setRecent(rememberRepository(snapshot.repository));
   }, [snapshot?.repository]);
@@ -188,7 +216,7 @@ function App({ initial }) {
     setError('');
     const range = view.selected?.range;
     history.pushState(null, '', routeFor({
-      view: mode === 'graph' || mode === 'flow' ? mode : mobileView === 'tree' ? 'tree' : null,
+      view: VIEWS.includes(mode) ? mode : mobileView === 'tree' ? 'tree' : null,
       start_line: range?.[0], end_line: range?.[1],
     }));
   }
@@ -294,9 +322,15 @@ function App({ initial }) {
     return () => { window.removeEventListener('popstate', back); navigation.current?.abort(); };
   }, []);
 
-  async function openSnapshot(item) {
+  async function openSnapshot(item, report = () => {}) {
     navigation.current?.abort();
     const { data } = await requestJson(view.urls.open, { method: 'POST', body: item });
+    // The AI reads the whole project first: the person gets in only when the names, roles and groups of the graph are ready.
+    // When it cannot answer (no model, no key, an error), the project opens all the same.
+    if (view.urls.overview) {
+      report('Разбираем проект…');
+      await requestJson(withQuery(view.urls.overview, item)).catch(() => {});
+    }
     if (disclosure.current) disclosure.current.open = false;
     history.pushState(null, '', withQuery(view.urls.index, item));
     setView(data);

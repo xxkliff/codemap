@@ -120,7 +120,7 @@ function sentence(edge) {
 }
 
 // The block shown after a click on an arrow: where two files are joined by an import.
-export function createEdgeView(edge, { edgeCodeUrl, onSelect, onClose, openPath, setExpanded }) {
+export function createEdgeView(edge, { edgeCodeUrl, onSelect, onClose, openPath, setExpanded, explanation = null }) {
   const view = element('section', 'edge-view');
   view.setAttribute('aria-label', `Связь ${base(edge.source)} → ${base(edge.target)}`);
   const request = new AbortController();
@@ -303,6 +303,7 @@ export function createEdgeView(edge, { edgeCodeUrl, onSelect, onClose, openPath,
 
   function draw() {
     view.replaceChildren(header(), element('p', 'edge-lead', sentence(edge)));
+    if (explanation && !expanded) view.append(explanation); // the wide view is for the code alone
     if (failure) {
       view.append(element('p', 'graph-lead', `Не удалось загрузить код: ${failure}`));
       view.append(button('graph-link', 'Повторить', load));

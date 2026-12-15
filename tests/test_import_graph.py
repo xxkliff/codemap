@@ -149,3 +149,19 @@ class EdgeCodeTest(unittest.TestCase):
         code = dependencies.edge_code(long, repository.SourceFile("t.py", ""), [])
         self.assertEqual(len(code.source_lines), dependencies.MAX_CODE_LINES)
         self.assertTrue(code.truncated)
+
+
+class RememberedImportsTest(unittest.TestCase):
+    def test_the_same_files_are_parsed_once_and_a_changed_file_again(self):
+        def files(code):
+            return [repository.SourceFile("a.py", code), repository.SourceFile("b.py", "x = 1\n")]
+
+        dependencies.analyzed_imports.cache_clear()
+        first, second = {}, {}
+        edges = dependencies.import_edges(files("import b\n"), first)
+        edges.clear()  # the caller owns the list it gets
+        first["a.py"].clear()
+        self.assertEqual(len(dependencies.import_edges(files("import b\n"), second)), 1)
+        self.assertEqual(second["a.py"], {"b": ("b.py", None)})
+        self.assertEqual(dependencies.analyzed_imports.cache_info().misses, 1)
+        self.assertEqual(dependencies.import_edges(files("y = 2\n")), [])

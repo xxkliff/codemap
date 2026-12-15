@@ -52,7 +52,10 @@ test('fileRole and plural give human categories and Russian word forms', async (
   const { fileRole, plural } = await import('../../codemap/static/dependency-layers.mjs');
   assert.equal(fileRole('tests/test_cli.py', 0, 2), 'test');
   assert.equal(fileRole('src/app/__main__.py', 0, 3), 'entry');
-  assert.equal(fileRole('src/app/errors.py', 4, 0), 'base');
+  assert.equal(fileRole('src/app/errors.py', 4, 0), 'errors');
+  assert.equal(fileRole('src/app/report.py', 1, 2), 'output');
+  assert.equal(fileRole('src/app/settings.py', 3, 0), 'config');
+  assert.equal(fileRole('src/app/shared.py', 4, 0), 'base');
   assert.equal(fileRole('src/app/parsers.py', 2, 2), 'middle');
   assert.equal(fileRole('src/app/__init__.py', 0, 0), 'alone');
   const files = (n) => plural(n, 'файл', 'файла', 'файлов');

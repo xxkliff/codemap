@@ -95,7 +95,7 @@ export function loadOrder(start, edges) {
 
 // Where to start reading: the program's entry file first, then the files it imports, in the order
 // of the import lines (breadth first). Tests are left out; only files reachable from the start get a number.
-export function readingOrder(paths, edges, limit = 9) {
+export function readingOrder(paths, edges, limit = 12) {
   const isTest = (path) => /(^|\/)tests?\//.test(path) || /(^|\/)(test_[^/]*|[^/]*_test|conftest)\.py$/.test(path);
   const imports = new Map(paths.map((path) => [path, []]));
   const importers = new Map(paths.map((path) => [path, 0]));
@@ -134,17 +134,56 @@ export function readingOrder(paths, edges, limit = 9) {
   return order.slice(0, limit);
 }
 
+// The numbers follow the picture: top to bottom, left to right, so they never jump around the screen.
+export function layoutNumbers(order, layers) {
+  const wanted = new Set(order);
+  return new Map(layers.flat().filter((path) => wanted.has(path)).map((path, index) => [path, index + 1]));
+}
+
+// Every file that imports `path`, directly or through other files: what a change in it can reach.
+export function impactOf(path, edges) {
+  const importers = new Map();
+  for (const { source, target } of edges) importers.set(target, [...(importers.get(target) ?? []), source]);
+  const seen = new Set([path]);
+  const queue = [path];
+  for (const current of queue) {
+    for (const source of importers.get(current) ?? []) if (!seen.has(source)) { seen.add(source); queue.push(source); }
+  }
+  return queue.slice(1);
+}
+
+// `short` is the second line of a block in the graph. The role says what a file is for, not where it stands in the imports:
+// a file that everybody imports but that only holds errors or small helpers is not the "foundation" of a project.
 export const ROLES = {
-  entry: { title: 'Точка входа', hint: 'С него начинается работа: его никто не импортирует, а он использует другие файлы.' },
-  base: { title: 'Основа', hint: 'Не зависит от других файлов проекта, зато на нём держатся другие.' },
-  middle: { title: 'Рабочий модуль', hint: 'Использует другие файлы и сам нужен другим.' },
-  test: { title: 'Тесты', hint: 'Проверяют работу других файлов, в самой программе не участвуют.' },
-  alone: { title: 'Сам по себе', hint: 'Не связан с другими Python-файлами проекта.' },
+  entry: { title: 'Точка входа', short: 'Точка входа', hint: 'С него начинается работа: его никто не импортирует, а он использует другие файлы.' },
+  core: { title: 'Основная логика', short: 'Основная логика', hint: 'Делает то, ради чего написан проект.' },
+  data: { title: 'Работа с данными', short: 'Данные', hint: 'Читает, разбирает или хранит данные и описывает их устройство.' },
+  output: { title: 'Вывод и отчёты', short: 'Вывод и отчёты', hint: 'Показывает или сохраняет результат работы программы.' },
+  config: { title: 'Настройки', short: 'Настройки', hint: 'Параметры и константы, которые читают другие файлы.' },
+  errors: { title: 'Ошибки и исключения', short: 'Ошибки', hint: 'Описывает сбои программы. Его подключают многие файлы, но основой проекта он не служит: только сообщает о проблемах.' },
+  helper: { title: 'Вспомогательный модуль', short: 'Вспомогательный', hint: 'Мелкие общие функции, которыми пользуются другие файлы.' },
+  base: { title: 'Общий модуль', short: 'Общий модуль', hint: 'Сам не подключает другие файлы проекта, а его используют другие.' },
+  middle: { title: 'Рабочий модуль', short: 'Рабочий модуль', hint: 'Использует другие файлы и сам нужен другим.' },
+  test: { title: 'Тесты', short: 'Тесты', hint: 'Проверяют работу других файлов, в самой программе не участвуют.' },
+  alone: { title: 'Сам по себе', short: 'Сам по себе', hint: 'Не связан с другими Python-файлами проекта.' },
 };
+
+// What a file is for, guessed from its name; the AI of the graph replaces this with a judgement based on the code.
+const NAME_ROLES = [
+  ['errors', /^(errors?|exceptions?|exc)\.py$|_(errors?|exceptions?)\.py$/],
+  ['config', /^(config|configs?|settings|constants?|conf)\.py$/],
+  ['helper', /^(utils?|helpers?|common|tools|misc|compat)\.py$|_utils?\.py$/],
+  ['output', /^(reports?|output|printer|render(er)?|formatters?|display)\.py$/],
+  ['data', /^(models?|schemas?|entities|types)\.py$/],
+];
 
 export function fileRole(path, importers, imports) {
   const name = path.split('/').at(-1);
   if (/(^|\/)tests?\//.test(path) || /^test_.*\.py$|_test\.py$/.test(name) || name === 'conftest.py') return 'test';
+  if (importers || !imports) {
+    const named = NAME_ROLES.find(([, pattern]) => pattern.test(name));
+    if (named) return named[0];
+  }
   if (!importers && !imports) return 'alone';
   if (!importers) return 'entry';
   if (!imports) return 'base';
