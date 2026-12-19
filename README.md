@@ -62,7 +62,7 @@ CodeMap помогает разобраться в незнакомом Python-�
 | Linux (x86-64) | `CodeMap-portable-linux.tar.gz` | `tar -xzf ...`, затем `./CodeMap` в терминале |
 | macOS (Apple Silicon) | `CodeMap-portable-macos.zip` | распаковать, дважды щёлкнуть `start-codemap.command` |
 
-На Linux и macOS нужен установленный Git (`sudo apt install git` или `xcode-select --install`). Программа не подписана цифровой подписью, поэтому Windows SmartScreen и macOS Gatekeeper предупреждают при первом запуске: подробности в файле `ЧИТАЙ-МЕНЯ.txt` внутри архива. Сборки для Mac с процессором Intel нет: на них запускайте из исходников.
+На Linux и macOS нужен установленный Git (`sudo apt install git` или `xcode-select --install`). Программа не подписана цифровой подписью, поэтому Windows SmartScreen и macOS Gatekeeper предупреждают при первом запуске: подробности в файле `ЧИТАЙ-МЕНЯ.txt` внутри архива.
 
 Браузер откроется сам, модель выбирается на сайте. Для облачной выберите там же сервис и модель и вставьте ключ API. Ключ, база снимков и настройки лежат рядом с программой в `settings.env` и `data`. Сменить ключ можно на стартовом экране или в меню «Модель» либо правкой `settings.env`.
 
