@@ -165,8 +165,6 @@ npm test --prefix frontend
 | Разработчик | Козинов С. А., Сидоренко И. А. | Код приложения | `codemap/`, `frontend/` |
 | Тестировщик | Тюрин А. В. | Отчёт проверки | [docs/review.md](docs/review.md) |
 
-Документы аналитика и тестировщика составлены с помощью агента Claude Code.
-
 Свой скилл: [codemap-citation-check](.agents/skills/codemap-citation-check/SKILL.md) проверяет, что ссылка на строки подтверждает утверждение в ответе. Пример применения: [docs/citation-check.md](docs/citation-check.md). Субагенты в `.codex/agents` взяты из проекта VoltAgent awesome-codex-subagents (лицензия MIT).
 
 ## Сторонние MCP
