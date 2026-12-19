@@ -103,7 +103,7 @@ def build_menu(pystray, *, url: str, root: Path, log_path: Path, quit_app, provi
     )
 
 
-def run(application, *, port: int, root: Path, open_browser: bool = True, provider_title=lambda: "") -> int:
+def run(application, *, port: int, root: Path, first_page: str | None = None, provider_title=lambda: "") -> int:
     import uvicorn
 
     data_dir = root / "data"
@@ -120,8 +120,8 @@ def run(application, *, port: int, root: Path, open_browser: bool = True, provid
         data_dir.mkdir(parents=True, exist_ok=True)
         (data_dir / PORT_FILE).write_text(str(port), encoding="utf-8")
         print(f"CodeMap запущен: {url}", flush=True)
-        if open_browser:
-            webbrowser.open(url)
+        if first_page:
+            webbrowser.open(first_page)
 
     threading.Thread(target=announce, name="codemap-announce", daemon=True).start()
 

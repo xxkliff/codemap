@@ -1,4 +1,5 @@
 import os
+import subprocess
 import sys
 import threading
 import unittest
@@ -17,7 +18,7 @@ except Exception:  # pragma: no cover - the tray is optional
 
 from argparse import Namespace
 
-from codemap import launcher, tray
+from codemap import launcher, repository, tray
 
 
 def arguments(**values):
@@ -96,8 +97,34 @@ class SecondLaunchTest(unittest.TestCase):
 
 
 class WhenToUseTheTrayTest(unittest.TestCase):
-    def test_source_runs_and_checks_keep_the_console(self):
-        self.assertFalse(launcher.tray_wanted(arguments()))
+    def test_source_run_on_windows_uses_it_when_the_icon_can_be_shown(self):
+        for platform, package, expected in (("win32", object(), True), ("win32", None, False), ("linux", object(), False)):
+            with self.subTest(platform=platform, package=package), patch.object(sys, "platform", platform), \
+                    patch("codemap.launcher.find_spec", return_value=package):
+                self.assertIs(launcher.tray_wanted(arguments()), expected)
+
+    @unittest.skipUnless(sys.platform == "win32", "только Windows")
+    def test_console_python_hands_over_to_the_windowless_one(self):
+        with TemporaryDirectory() as folder, patch("codemap.launcher.subprocess.Popen") as started:
+            (Path(folder) / "pythonw.exe").touch()
+            with patch.object(sys, "executable", str(Path(folder) / "python.exe")):
+                self.assertTrue(launcher.leave_console(Path(folder), ["--port", "9000"]))
+            self.assertEqual(started.call_args.args[0][0], str(Path(folder) / "pythonw.exe"))
+            self.assertEqual(started.call_args.args[0][2:], ["--port", "9000"])
+            started.reset_mock()
+            with patch.object(sys, "executable", str(Path(folder) / "pythonw.exe")):
+                self.assertFalse(launcher.leave_console(Path(folder), []))
+            started.assert_not_called()
+
+    @unittest.skipUnless(sys.platform == "win32", "только Windows")
+    def test_git_opens_no_window_when_the_program_has_none(self):
+        done = subprocess.CompletedProcess(["git"], 0, b"", b"")
+        with patch("subprocess.run", return_value=done) as started:
+            repository.run_git(["--version"], directory=Path("."))
+            launcher.git_works()
+        self.assertEqual([call.kwargs["creationflags"] for call in started.call_args_list], [subprocess.CREATE_NO_WINDOW] * 2)
+
+    def test_checks_and_no_tray_keep_the_console(self):
         self.assertFalse(launcher.tray_wanted(arguments(self_check=True, tray=True)))
         self.assertFalse(launcher.tray_wanted(arguments(no_tray=True, tray=True)))
 

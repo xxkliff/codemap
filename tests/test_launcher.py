@@ -5,7 +5,6 @@ import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
-from urllib.error import HTTPError, URLError
 
 from codemap import launcher
 
@@ -24,18 +23,18 @@ class SettingsFileTests(unittest.TestCase):
             launcher.parse_settings(text), {"CODEMAP_LLM_API_KEY": "sk-abc", "CODEMAP_LLM_MODEL": "deepseek-flash"},
         )
 
-    def test_save_key_keeps_other_lines_and_replaces_old_key(self):
+    def test_save_keeps_other_lines_and_replaces_old_values(self):
         self.path.write_text("# my note\nCODEMAP_LLM_API_KEY=old\nCODEMAP_LLM_MODEL=deepseek-v4-pro\n", encoding="utf-8")
-        launcher.save_key(self.path, "sk-new")
+        launcher.save_settings(self.path, {launcher.KEY_NAME: "sk-new"})
         values = launcher.parse_settings(self.path.read_text(encoding="utf-8"))
         self.assertEqual(values, {"CODEMAP_LLM_API_KEY": "sk-new", "CODEMAP_LLM_MODEL": "deepseek-v4-pro"})
         self.assertIn("# my note", self.path.read_text(encoding="utf-8"))
 
-    def test_save_key_creates_documented_file(self):
-        launcher.save_key(self.path, "sk-first")
+    def test_save_creates_documented_file(self):
+        launcher.save_settings(self.path, {launcher.KEY_NAME: "sk-first", "CODEMAP_LLM_MODEL": "any-model"})
         text = self.path.read_text(encoding="utf-8")
         self.assertEqual(launcher.parse_settings(text)[launcher.KEY_NAME], "sk-first")
-        self.assertIn("platform.deepseek.com", text)
+        self.assertIn("\nCODEMAP_LLM_MODEL=any-model\n", text)
 
     def test_environment_wins_over_file(self):
         self.path.write_text("CODEMAP_LLM_API_KEY=from-file\nCODEMAP_LLM_MODEL=from-file\n", encoding="utf-8")
@@ -48,82 +47,6 @@ class SettingsFileTests(unittest.TestCase):
         self.path.write_text(launcher.SETTINGS_TEMPLATE, encoding="utf-8")
         launcher.load_settings(self.path)
         self.assertNotIn(launcher.KEY_NAME, os.environ)
-
-    def test_mask_hides_most_of_the_key(self):
-        self.assertEqual(launcher.mask("sk-1234567890abcd"), "sk-…abcd")
-        self.assertEqual(launcher.mask("short"), "***")
-
-
-class KeyPromptTests(unittest.TestCase):
-    def setUp(self):
-        self.directory = Path(self.enterContext(TemporaryDirectory()))
-        self.path = self.directory / launcher.SETTINGS_NAME
-        self.enterContext(patch.dict(os.environ, {}, clear=False))
-        os.environ.pop(launcher.KEY_NAME, None)
-        self.enterContext(patch("builtins.print"))
-
-    def test_valid_key_is_saved_and_exported(self):
-        with patch("builtins.input", return_value=" sk-valid-key-123456 "), patch.object(
-            launcher, "check_key", return_value=True,
-        ):
-            self.assertTrue(launcher.prompt_for_key(self.path))
-        self.assertEqual(os.environ[launcher.KEY_NAME], "sk-valid-key-123456")
-        self.assertEqual(launcher.parse_settings(self.path.read_text(encoding="utf-8"))[launcher.KEY_NAME], "sk-valid-key-123456")
-
-    def test_rejected_key_is_asked_again(self):
-        with patch("builtins.input", side_effect=["sk-bad", "sk-good-key-123456"]), patch.object(
-            launcher, "check_key", side_effect=[False, True],
-        ):
-            self.assertTrue(launcher.prompt_for_key(self.path))
-        self.assertEqual(os.environ[launcher.KEY_NAME], "sk-good-key-123456")
-
-    def test_enter_skips_without_writing(self):
-        with patch("builtins.input", return_value=""):
-            self.assertFalse(launcher.prompt_for_key(self.path))
-        self.assertFalse(self.path.exists())
-        self.assertNotIn(launcher.KEY_NAME, os.environ)
-
-    def test_closed_input_skips_instead_of_crashing(self):
-        # Windows reports stdin=NUL as a terminal; input() then hits EOF.
-        for error in (EOFError, KeyboardInterrupt):
-            with self.subTest(error=error.__name__), patch("builtins.input", side_effect=error):
-                self.assertFalse(launcher.prompt_for_key(self.path))
-        self.assertFalse(self.path.exists())
-
-    def test_interactive_is_false_when_stdin_is_unusable(self):
-        with patch.object(launcher.sys, "stdin", None):
-            self.assertFalse(launcher.interactive())
-
-        class Broken:
-            def isatty(self):
-                raise ValueError("I/O operation on closed file")
-
-        with patch.object(launcher.sys, "stdin", Broken()):
-            self.assertFalse(launcher.interactive())
-
-    def test_unverifiable_key_is_still_saved(self):
-        with patch("builtins.input", return_value="sk-offline-key-123456"), patch.object(
-            launcher, "check_key", return_value=None,
-        ):
-            self.assertTrue(launcher.prompt_for_key(self.path))
-        self.assertTrue(self.path.exists())
-
-
-class CheckKeyTests(unittest.TestCase):
-    def test_only_401_means_invalid(self):
-        with patch("codemap.launcher.urlopen", side_effect=HTTPError("u", 401, "x", {}, None)):
-            self.assertIs(launcher.check_key("k", "https://api.example"), False)
-        with patch("codemap.launcher.urlopen", side_effect=HTTPError("u", 500, "x", {}, None)):
-            self.assertIsNone(launcher.check_key("k", "https://api.example"))
-        with patch("codemap.launcher.urlopen", side_effect=URLError("offline")):
-            self.assertIsNone(launcher.check_key("k", "https://api.example"))
-
-    def test_request_targets_models_with_bearer_token(self):
-        with patch("codemap.launcher.urlopen") as transport:
-            self.assertIs(launcher.check_key("sk-1", "https://api.deepseek.com/"), True)
-        request, = transport.call_args.args
-        self.assertEqual(request.full_url, "https://api.deepseek.com/models")
-        self.assertEqual(request.get_header("Authorization"), "Bearer sk-1")
 
 
 class PortTests(unittest.TestCase):
@@ -191,6 +114,39 @@ class ConnectionResetNoiseTests(unittest.TestCase):
 
         filter_ = launcher.ConnectionResetFilter()
         self.assertTrue(filter_.filter(self.record(RuntimeError("real problem"))))
+
+
+class StartTests(unittest.TestCase):
+    def test_start_without_a_key_never_waits_for_console_input(self):
+        folder = Path(self.enterContext(TemporaryDirectory()))
+        with patch.dict(os.environ, {launcher.KEY_NAME: ""}), patch.object(launcher, "app_dir", return_value=folder), \
+                patch("builtins.input") as asked, patch("builtins.print"), patch("uvicorn.run") as served:
+            self.assertEqual(launcher.main(["--no-browser", "--no-tray"]), 0)
+        asked.assert_not_called()
+        served.assert_called_once()
+
+
+class StartPageTests(unittest.TestCase):
+    def test_launch_opens_the_start_page_and_keeps_the_open_repository(self):
+        from fastapi.testclient import TestClient
+
+        from codemap import repository, storage
+        from codemap.app import create_app
+
+        folder = Path(self.enterContext(TemporaryDirectory()))
+        with patch.object(launcher, "app_dir", return_value=folder), patch("builtins.print"), patch("uvicorn.run"), \
+                patch.object(launcher, "open_browser_when_ready") as opened:
+            launcher.main(["--no-tray"])
+        self.assertRegex(opened.call_args.args[0], r"^http://127\.0\.0\.1:\d+/\?start=1$")
+
+        database = folder / "start.sqlite3"
+        with TestClient(create_app(database)) as client:
+            storage.save_snapshot(database, "owner/project", "a" * 40, [repository.SourceFile("main.py", "x = 1\n")])
+            start = client.get("/workspace?start=1").json()
+            self.assertIsNone(start["snapshot"])
+            self.assertEqual([item["repository"] for item in start["catalog"]], ["owner/project"])
+            self.assertEqual(client.get("/?start=1").status_code, 200)
+            self.assertEqual(client.get("/workspace").json()["snapshot"]["repository"], "owner/project")
 
 
 class PortableMessageTests(unittest.TestCase):

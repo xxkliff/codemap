@@ -101,6 +101,7 @@ def run_git(
         stderr=subprocess.PIPE,
         timeout=60,
         check=True,
+        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),  # in the tray each git would open a console window
     )
     return result.stdout
 
