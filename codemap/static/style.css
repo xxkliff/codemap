@@ -1097,7 +1097,6 @@ details[open] > summary .tree-chevron { transform: rotate(90deg); }
   border: 1px solid var(--line); border-radius: var(--card-radius); background: var(--surface); cursor: pointer;
   transition: border-color .18s var(--ease), background-color .18s var(--ease), box-shadow .18s var(--ease), transform .18s var(--ease);
 }
-.model-option input, .model-thorough input { accent-color: var(--accent); }
 .model-option:has(input:checked) { border-color: var(--accent); background: var(--selected); }
 .model-option:has([aria-disabled='true']) { cursor: progress; }
 .model-option:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -1113,7 +1112,7 @@ details[open] > summary .tree-chevron { transform: rotate(90deg); }
 .model-option[data-pending] .model-detail > span:first-child { visibility: hidden; }
 /* The pressed card waits in a grey frame with a running bar; the frame turns green only when the server has switched to it */
 .model-option[data-pending][data-pending] { border-color: var(--control-line); box-shadow: none; transform: none; }
-.model-option[data-pending]::after {
+:is(.model-option, .model-thorough)[data-pending]::after {
   content: ''; position: absolute; inset: auto 0 0; block-size: 2px;
   background: linear-gradient(90deg, transparent, var(--accent), transparent) 0 0 / 50% 100% no-repeat; animation: model-run 1s linear infinite;
 }
@@ -1130,12 +1129,21 @@ details[open] > summary .tree-chevron { transform: rotate(90deg); }
 @keyframes model-in { from { opacity: 0; transform: translateY(6px); } }
 @media (prefers-reduced-motion: reduce) {
   .model-option, .model-account, .model-skeleton i, .model-option[data-pending]::after { animation: none; transition: none; }
-  .model-option[data-pending]::after { background: var(--accent); }
+  .model-thorough input, .model-thorough input::before { transition: none; }
+  :is(.model-option, .model-thorough)[data-pending]::after { animation: none; background: var(--accent); }
   .model-option:not(:has([aria-disabled='true'])):hover { transform: none; }
 }
 /* The card itself is the button; the radio stays for the keyboard and screen readers */
 .model-option input { position: absolute; inset: 0; margin: 0; opacity: 0; pointer-events: none; }
-.model-thorough input { grid-row: span 2; align-self: center; inline-size: 1.25rem; block-size: 1.25rem; min-height: 0; margin: 0; padding: 0; }
+/* Drawn by us: the tick of the browser changes its own colours on hover, on press and while it is disabled */
+.model-thorough input {
+  appearance: none; grid-row: span 2; align-self: center; display: grid; place-items: center; inline-size: 1.25rem; block-size: 1.25rem; min-height: 0; margin: 0; padding: 0;
+  border: 1px solid var(--control-line); border-radius: .25rem; background: transparent; cursor: inherit; transition: border-color .18s var(--ease), background-color .18s var(--ease);
+}
+.model-thorough input::before { content: ''; inline-size: .375rem; block-size: .6875rem; margin-block-start: -.1875rem; border: solid var(--source); border-width: 0 2px 2px 0; transform: rotate(45deg) scale(0); transition: transform .18s var(--ease); }
+.model-thorough input:checked { border-color: var(--accent); background: var(--accent); }
+.model-thorough input:checked::before { transform: rotate(45deg) scale(1); }
+.model-thorough input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .model-option:has(.model-logo) { grid-template-columns: 1fr auto; }
 .model-logo { grid-row: span 2; align-self: center; inline-size: 1.75rem; block-size: 1.75rem; }
 .model-name { font-weight: 600; }
@@ -1237,7 +1245,7 @@ details[open] > summary .tree-chevron { transform: rotate(90deg); }
 
 .search-also { margin: 0 var(--edge) .5rem; font-size: .8125rem; color: var(--muted); overflow-wrap: anywhere; }
 .search-also code { color: var(--ink); }
-.model-thorough { display: grid; grid-template-columns: auto 1fr; column-gap: .75rem; padding-block-start: .5rem; border-block-start: 1px solid var(--line); cursor: pointer; }
+.model-thorough { position: relative; overflow: hidden; display: grid; grid-template-columns: auto 1fr; column-gap: .75rem; padding-block-start: .5rem; border-block-start: 1px solid var(--line); cursor: pointer; }
 
 /* ===== Оформление: мягкая глубина, бренд, плавные состояния ===== */
 :root {
@@ -1671,7 +1679,8 @@ input:not([type='checkbox']):not([type='radio']):focus-visible, select:focus-vis
 /* One answer to the pointer and one sign of work for everything that can be pressed here */
 .start-screen :is(.history-row, .example-repository, .model-thorough) { transition: border-color .18s var(--ease), background-color .18s var(--ease), box-shadow .18s var(--ease); }
 @media (hover: hover) {
-  .start-screen :is(.history-row, .model-thorough, .example-repository:not(:disabled)):hover { border-color: color-mix(in srgb, var(--accent) 60%, var(--line)); background: var(--hover); box-shadow: var(--shadow-sm); }
+  .start-screen .model-thorough:hover { border-color: color-mix(in srgb, var(--accent) 60%, var(--line)); }
+  .start-screen :is(.history-row, .example-repository:not(:disabled)):hover { border-color: color-mix(in srgb, var(--accent) 60%, var(--line)); background: var(--hover); box-shadow: var(--shadow-sm); }
   .start-screen .import-form .form-row:not(:has(input:focus-visible)):hover { border-color: color-mix(in srgb, var(--accent) 60%, var(--line)); }
   .start-history .history-row:not(:hover, :focus-within) .history-remove { opacity: 0; }
 }

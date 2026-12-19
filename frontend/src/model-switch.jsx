@@ -21,6 +21,7 @@ function useModel(url, visible) {
   const [error, setError] = useState('');
   const [note, setNote] = useState('');
   const [pending, setPending] = useState(null);
+  const [thoroughPending, setThoroughPending] = useState(null);
   const [offline, setOffline] = useState(false);
   const channel = useRef(null);
   const latest = useRef(0);
@@ -29,6 +30,7 @@ function useModel(url, visible) {
   async function change(method, body, target = url, onError = setError) {
     const request = ++latest.current;
     setBusy(true);
+    setThoroughPending(body.thorough ?? null);
     setPending(method === 'PUT' ? body.provider ?? null : null);
     setError('');
     setNote('');
@@ -38,7 +40,7 @@ function useModel(url, visible) {
       setNote(data.note ?? '');
       channel.current?.postMessage('changed');
       return true;
-    } catch (problem) { onError(problem.message); return false; } finally { setBusy(false); setPending(null); }
+    } catch (problem) { onError(problem.message); return false; } finally { setBusy(false); setPending(null); setThoroughPending(null); }
   }
 
   // A background refresh never overwrites the answer to a later click.
@@ -72,7 +74,7 @@ function useModel(url, visible) {
     return () => { stopped = true; clearTimeout(timer); };
   }, [visible, url]);
 
-  return { status, busy, pending, offline, error, note, change };
+  return { status, busy, pending, thoroughPending, offline, error, note, change };
 }
 
 // Folding a block at the very bottom makes the page shorter, and the browser drags the whole page down to the new end:
@@ -320,12 +322,13 @@ function ServiceForm({ item, busy, change, urls, request }) {
 }
 
 function ModelOptions({ model, urls }) {
-  const { status, busy, pending, offline, error, note, change } = model;
+  const { status, busy, pending, thoroughPending, offline, error, note, change } = model;
   const [keyRequest, setKeyRequest] = useState(0);
   const subscriptionTitle = <p id="model-subscription" className="model-name">Ваша подписка, без ключа API</p>;
-  const thorough = <label className="model-thorough">
-    <input type="checkbox" checked={status?.thorough ?? false} disabled={busy || !status}
-      onChange={(event) => change('PUT', { thorough: event.target.checked })} />
+  // The tick answers to the press at once; the bar below shows that the server is still saving it.
+  const thorough = <label className="model-thorough" data-pending={thoroughPending === null ? undefined : ''}>
+    <input type="checkbox" checked={thoroughPending ?? status?.thorough ?? false} aria-disabled={busy || !status}
+      onChange={(event) => { if (!busy && status) change('PUT', { thorough: event.target.checked }); }} />
     <span className="model-name">Подробный режим</span>
     <span className="model-detail">Планирование поиска и длинные ответы с памятью диалога. Точнее, но на локальной модели заметно медленнее.</span>
   </label>;
