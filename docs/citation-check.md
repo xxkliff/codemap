@@ -1,6 +1,6 @@
 # Применение скилла codemap-citation-check
 
-Проверен ответ CodeMap на вопрос «Где проверяется подпись?» по снимку `pallets/itsdangerous`, тот же, что на [главном скриншоте](screenshot.jpg). Проверку по шагам [скилла](../.agents/skills/codemap-citation-check/SKILL.md) провёл агент Claude Code, код репозитория не запускался.
+Проверен ответ CodeMap на вопрос «Где проверяется подпись?» по снимку `pallets/itsdangerous`, тот же, что на [этом скриншоте](screenshot.jpg). Проверку по шагам [скилла](../.agents/skills/codemap-citation-check/SKILL.md) провёл агент Claude Code, код репозитория не запускался.
 
 - Снимок: `672971d66a2ef9f85151e53283113f33d642dabd`.
 - Источник кода: локальный клон репозитория, файлы прочитаны через `git ls-tree` и `git show` на этом SHA.
