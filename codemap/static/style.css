@@ -1095,23 +1095,23 @@ details[open] > summary .tree-chevron { transform: rotate(90deg); }
   min-block-size: 4.9375rem; box-sizing: border-box; /* one or two lines of text, the card is the same */
   /* Only the model that answers now is filled with green; hover and loading keep the usual fill */
   border: 1px solid var(--line); border-radius: var(--card-radius); background: var(--surface); cursor: pointer;
-  transition: border-color .18s var(--ease), background-color .18s var(--ease), box-shadow .18s var(--ease), transform .18s var(--ease);
+  transition: border-color .18s var(--ease), background-color .18s var(--ease), box-shadow .18s var(--ease);
 }
 .model-option:has(input:checked) { border-color: var(--accent); background: var(--selected); }
 .model-option:has([aria-disabled='true']) { cursor: progress; }
 .model-option:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
 .model-option :focus-visible { outline: 0; }
 @media (hover: hover) {
-  .model-option:not(:has([aria-disabled='true'])):hover { border-color: color-mix(in srgb, var(--accent) 60%, var(--line)); box-shadow: var(--shadow-md); transform: translateY(-2px); }
+  .model-option:not(:has([aria-disabled='true'])):hover { border-color: color-mix(in srgb, var(--accent) 60%, var(--line)); box-shadow: var(--shadow-md); } /* no lift: the text of a moving card jumps by a pixel */
   .model-option:has(input:checked):hover { border-color: var(--accent); }
 }
-.model-option:not(:has([aria-disabled='true'])):active { transform: none; box-shadow: none; }
+.model-option:not(:has([aria-disabled='true'])):active { box-shadow: none; }
 /* The usual text keeps its place under «Переключаем…», so the card does not change its size */
 .model-option .model-detail { display: grid; }
 .model-option .model-detail > span { grid-area: 1 / 1; }
 .model-option[data-pending] .model-detail > span:first-child { visibility: hidden; }
 /* The pressed card waits in a grey frame with a running bar; the frame turns green only when the server has switched to it */
-.model-option[data-pending][data-pending] { border-color: var(--control-line); box-shadow: none; transform: none; }
+.model-option[data-pending][data-pending] { border-color: var(--control-line); box-shadow: none; }
 :is(.model-option, .model-thorough)[data-pending]::after {
   content: ''; position: absolute; inset: auto 0 0; block-size: 2px;
   background: linear-gradient(90deg, transparent, var(--accent), transparent) 0 0 / 50% 100% no-repeat; animation: model-run 1s linear infinite;
@@ -1131,7 +1131,6 @@ details[open] > summary .tree-chevron { transform: rotate(90deg); }
   .model-option, .model-account, .model-skeleton i, .model-option[data-pending]::after { animation: none; transition: none; }
   .model-thorough input, .model-thorough input::before { transition: none; }
   :is(.model-option, .model-thorough)[data-pending]::after { animation: none; background: var(--accent); }
-  .model-option:not(:has([aria-disabled='true'])):hover { transform: none; }
 }
 /* The card itself is the button; the radio stays for the keyboard and screen readers */
 .model-option input { position: absolute; inset: 0; margin: 0; opacity: 0; pointer-events: none; }
