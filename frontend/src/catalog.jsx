@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { requestJson, withQuery } from './api.js';
 import { Icon } from './icons.jsx';
 import { ThemeToggle } from './theme.jsx';
-import { ModelSwitch } from './model-switch.jsx';
+import { ModelPicker, ModelSwitch } from './model-switch.jsx';
 import { clearHistory, forgetRepository } from './history.js';
 
 const stages = {
@@ -10,7 +10,7 @@ const stages = {
   reading: 'Читаем исходные файлы…', saving: 'Сохраняем снимок…',
 };
 
-const whenOpened = (time) => new Date(time).toLocaleString('ru-RU', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
+const whenOpened = (time, month = 'long') => new Date(time).toLocaleString('ru-RU', { day: 'numeric', month, hour: '2-digit', minute: '2-digit' });
 
 const examples = ['pallets/click', 'octocat/hello-world'];
 
@@ -19,6 +19,7 @@ function Catalog({ view, openSnapshot, onCatalog, focusDisclosure, pending, setP
   const field = useRef(null);
   const [error, setError] = useState(view.initialImport.message);
   const [progress, setProgress] = useState('');
+  const [opening, setOpening] = useState(null);
   const [confirming, setConfirming] = useState(null);
   const confirmationCancel = useRef(null);
   useEffect(() => { if (confirming) confirmationCancel.current?.focus(); }, [confirming]);
@@ -72,34 +73,14 @@ function Catalog({ view, openSnapshot, onCatalog, focusDisclosure, pending, setP
 
   // A remembered repository opens from its saved snapshot when there is one, otherwise it is imported again.
   function reopen(repository) {
+    setOpening(repository);
     const saved = view.catalog.find((item) => item.repository === repository);
     if (saved) open(saved);
     else importRepository(`https://github.com/${repository}`);
   }
 
   const maxMiB = Math.round(view.limits.bytes / 1_000_000);
-  return <div className="import-panel">
-    <form className="import-form" onSubmit={(event) => { event.preventDefault(); importRepository(url); }}
-      aria-busy={pending || undefined}>
-      <label htmlFor="repo-url">URL репозитория GitHub</label>
-      <div className="form-row">
-        <input id="repo-url" ref={field} name="url" type="url" maxLength={300} spellCheck={false} autoComplete="off"
-          placeholder="https://github.com/owner/repo" value={url} onChange={(event) => setUrl(event.target.value)}
-          aria-describedby="import-hint" required />
-        <button className="import-button" type="submit" disabled={pending}>Импортировать</button>
-      </div>
-      <p id="import-hint" className="hint">
-        <span>Пример <code>https://github.com/pallets/click</code></span>
-        <span>До {view.limits.files.toLocaleString('ru-RU')} файлов, {view.limits.lines.toLocaleString('ru-RU')} строк и {maxMiB} МБ текста</span>
-      </p>
-    </form>
-    {start && <div className="start-examples">
-      <span>Попробуйте на примере:</span>
-      {examples.map((name) => <button key={name} className="command example-repository" type="button" disabled={pending}
-        onClick={() => { setUrl(`https://github.com/${name}`); setError(''); field.current?.focus(); }}>{name}</button>)}
-    </div>}
-    {error && <p className="error" role="alert">{error}</p>}
-    <p className="loading import-status" role="status">{progress}</p>
+  const lists = <>
     {recent.length > 0 && <section className="snapshot-catalog history-list" aria-labelledby="history-title">
       <div className="snapshot-catalog-heading">
         <h2 id="history-title">Недавние репозитории</h2>
@@ -108,15 +89,15 @@ function Catalog({ view, openSnapshot, onCatalog, focusDisclosure, pending, setP
       <ul role="list">{recent.map((item) => {
         const current = item.repository === view.snapshot?.repository;
         const saved = view.catalog.some((entry) => entry.repository === item.repository);
-        return <li className="history-row" key={item.repository}>
+        return <li className="history-row" key={item.repository} data-pending={pending && opening === item.repository ? '' : undefined}>
           {current ? <span className="snapshot-open" aria-current="true"><span>{item.repository}</span></span>
             : <button className="command snapshot-open" type="button" disabled={pending} onClick={() => reopen(item.repository)}
                 title={saved ? 'Открыть сохранённый снимок' : 'Снимка нет: репозиторий будет загружен заново'}>
-                <span>{item.repository}</span><span className="history-state">{saved ? '' : 'загрузить заново'}</span>
+                <span>{item.repository}</span>{!start && <span className="history-state">{saved ? '' : 'загрузить заново'}</span>}
               </button>}
-          <span className="history-when">{whenOpened(item.openedAt)}</span>
-          <button className="command" type="button" aria-label={`Убрать ${item.repository} из истории`}
-            onClick={() => setRecent(forgetRepository(item.repository))}>Убрать</button>
+          <span className="history-when">{whenOpened(item.openedAt, start ? 'short' : 'long')}{start && !saved && ' · загрузить заново'}</span>
+          <button className="command history-remove" type="button" aria-label={`Убрать ${item.repository} из истории`} title="Убрать из истории"
+            onClick={() => setRecent(forgetRepository(item.repository))}>{start ? <Icon name="close" /> : 'Убрать'}</button>
         </li>;
       })}</ul>
     </section>}
@@ -144,7 +125,35 @@ function Catalog({ view, openSnapshot, onCatalog, focusDisclosure, pending, setP
         </li>;
       })}</ul>
     </section>}
+  </>;
+  const panel = <div className="import-panel">
+    <form className="import-form" onSubmit={(event) => { event.preventDefault(); setOpening(null); importRepository(url); }}
+      aria-busy={pending || undefined}>
+      <label htmlFor="repo-url">URL репозитория GitHub</label>
+      <div className="form-row">
+        <input id="repo-url" ref={field} name="url" type="url" maxLength={300} spellCheck={false} autoComplete="off"
+          placeholder="https://github.com/owner/repo" value={url} onChange={(event) => setUrl(event.target.value)}
+          aria-describedby="import-hint" required />
+        <button className="import-button" type="submit" disabled={pending}>Импортировать</button>
+      </div>
+      <p id="import-hint" className="hint">
+        {!start && <span>Пример <code>https://github.com/pallets/click</code></span>}
+        <span>До {view.limits.files.toLocaleString('ru-RU')} файлов, {view.limits.lines.toLocaleString('ru-RU')} строк и {maxMiB} МБ текста</span>
+      </p>
+    </form>
+    {start && <div className="start-examples">
+      <span>Попробуйте на примере:</span>
+      {examples.map((name) => <button key={name} className="command example-repository" type="button" disabled={pending}
+        onClick={() => { setUrl(`https://github.com/${name}`); setError(''); field.current?.focus(); }}>{name}</button>)}
+    </div>}
+    {error && <p className="error" role="alert">{error}</p>}
+    <p className="loading import-status" role="status">{progress}</p>
+    {!start && lists}
   </div>;
+  return start ? <>
+    {panel}
+    {(recent.length > 0 || view.catalog.length > 0) && <aside className="start-history">{lists}</aside>}
+  </> : panel;
 }
 
 function Commit({ sha }) {
@@ -191,19 +200,24 @@ export function Header({ view, openSnapshot, onCatalog, panelOpen, openPanel, pa
   if (!snapshot) return <section className="repository-panel empty start-screen" aria-labelledby="empty-title">
     <header className="panel-heading">
       <span className="brand">CodeMap</span>
-      <ModelSwitch url={view.urls?.llm} />
       <ThemeToggle />
     </header>
-    <div className="start-intro">
-      <h1 id="empty-title">Разберитесь в незнакомом Python-репозитории</h1>
-      <p>CodeMap покажет, откуда начинать читать, как файлы зависят друг от друга, и ответит на вопросы со ссылками на строки кода.</p>
+    <div className="start-layout">
+      <div className="start-intro">
+        <h1 id="empty-title">Разберитесь в незнакомом Python‑репозитории</h1>
+        <p>CodeMap покажет, откуда начинать читать, как файлы зависят друг от друга, и ответит на вопросы со ссылками на строки кода.</p>
+      </div>
+      {catalog}
+      <ModelPicker urls={view.urls} />
+      <section className="start-steps" aria-labelledby="steps-title">
+        <h2 id="steps-title">Как это работает</h2>
+        <ol>
+          <li><strong>Вставьте ссылку</strong><span>CodeMap скачает снимок репозитория и прочитает файлы.</span></li>
+          <li><strong>Откроется обзор</strong><span>Что делает проект, с чего начать, какие файлы главные.</span></li>
+          <li><strong>Читайте и спрашивайте</strong><span>Граф, ход выполнения и вопросы к ИИ со ссылками на код.</span></li>
+        </ol>
+      </section>
     </div>
-    {catalog}
-    <ol className="start-steps" aria-label="Как это работает">
-      <li><strong>Вставьте ссылку</strong><span>CodeMap скачает снимок репозитория и прочитает файлы.</span></li>
-      <li><strong>Откроется обзор</strong><span>Что делает проект, с чего начать, какие файлы главные.</span></li>
-      <li><strong>Читайте и спрашивайте</strong><span>Граф, ход выполнения и вопросы к ИИ со ссылками на код.</span></li>
-    </ol>
   </section>;
 
   const [owner, repo] = snapshot.repository.split('/');
@@ -226,7 +240,7 @@ export function Header({ view, openSnapshot, onCatalog, panelOpen, openPanel, pa
       </details>
       <button className="command question-trigger" ref={panelTrigger} type="button" aria-controls="question-panel"
         aria-expanded={panelOpen} onClick={openPanel}><Icon name="panel" /><span>Карта и вопросы</span></button>
-      <ModelSwitch url={view.urls?.llm} />
+      <ModelSwitch urls={view.urls} />
       <ThemeToggle />
     </header>
   </section>;

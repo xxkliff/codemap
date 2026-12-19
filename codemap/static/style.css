@@ -1086,17 +1086,150 @@ details[open] > summary .tree-chevron { transform: rotate(90deg); }
   inline-size: min(24rem, calc(100vw - 2rem)); padding: .75rem; display: grid; gap: .625rem;
   border: 1px solid var(--control-line); border-radius: var(--radius); background: var(--surface);
   box-shadow: 0 8px 24px rgb(0 0 0 / .18); font-size: .875rem; line-height: 1.4;
+  max-block-size: calc(100dvh - 5rem); overflow-y: auto;
 }
 .model-menu[hidden] { display: none; }
 .model-intro { margin: 0; color: var(--muted); }
-.model-option { display: grid; grid-template-columns: auto 1fr; column-gap: .5rem; padding: .5rem; border: 1px solid var(--line); border-radius: var(--radius); cursor: pointer; }
+.model-option {
+  position: relative; overflow: hidden; display: grid; grid-template-columns: auto 1fr; align-content: center; column-gap: .625rem; padding: .625rem .75rem;
+  min-block-size: 4.9375rem; box-sizing: border-box; /* one or two lines of text, the card is the same */
+  border: 1px solid var(--line); border-radius: var(--card-radius); background: var(--surface); cursor: pointer;
+  transition: border-color .18s var(--ease), background-color .18s var(--ease), box-shadow .18s var(--ease), transform .18s var(--ease);
+}
+.model-option input, .model-thorough input { accent-color: var(--accent); }
 .model-option:has(input:checked) { border-color: var(--accent); background: var(--selected); }
+.model-option:has(input:disabled) { cursor: progress; }
+.model-option:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+.model-option :focus-visible { outline: 0; }
+@media (hover: hover) {
+  .model-option:not(:has(input:disabled)):hover { border-color: color-mix(in srgb, var(--accent) 60%, var(--line)); box-shadow: var(--shadow-md); transform: translateY(-2px); }
+  .model-option:not(:has(input:checked, input:disabled)):hover { background: var(--hover); }
+}
+.model-option:not(:has(input:disabled)):active { transform: none; box-shadow: none; }
+/* The usual text keeps its place under «Переключаем…», so the card does not change its size */
+.model-option .model-detail { display: grid; }
+.model-option .model-detail > span { grid-area: 1 / 1; }
+.model-option[data-pending] .model-detail > span:first-child { visibility: hidden; }
+/* A bar runs along the card while the server switches to it */
+.model-option[data-pending]::after {
+  content: ''; position: absolute; inset: auto 0 0; block-size: 2px;
+  background: linear-gradient(90deg, transparent, var(--accent), transparent) 0 0 / 50% 100% no-repeat; animation: model-run 1s linear infinite;
+}
+/* Cards replace their placeholders on the same spot, so they only fade in */
+.model-account { animation: model-fade .28s var(--ease) both; }
+.model-skeleton { display: grid; align-content: center; gap: .4375rem; padding: .625rem .75rem .625rem 2.75rem; border: 1px solid var(--line); border-radius: var(--card-radius); background: var(--surface); block-size: 4.9375rem; box-sizing: border-box; }
+.model-skeleton-button { block-size: var(--command-height); border: 1px solid var(--line); border-radius: var(--radius); box-sizing: border-box; }
+.model-skeleton i { block-size: .75rem; border-radius: .25rem; background: linear-gradient(90deg, var(--line) 35%, var(--hover) 50%, var(--line) 65%) 0 0 / 300% 100%; animation: model-shimmer 1.4s linear infinite; }
+.model-skeleton i:first-child { inline-size: 45%; }
+.model-skeleton i:last-child { inline-size: 35%; }
+@keyframes model-run { from { background-position: -100% 0; } to { background-position: 200% 0; } }
+@keyframes model-shimmer { from { background-position: 100% 0; } to { background-position: 0 0; } }
+@keyframes model-fade { from { opacity: 0; } }
+@keyframes model-in { from { opacity: 0; transform: translateY(6px); } }
+@media (prefers-reduced-motion: reduce) {
+  .model-option, .model-account, .model-skeleton i, .model-option[data-pending]::after { animation: none; transition: none; }
+  .model-option[data-pending]::after { background: var(--accent); }
+  .model-option:not(:has(input:disabled)):hover { transform: none; }
+}
 .model-option input { grid-row: span 2; margin-block-start: .2rem; }
+.model-option:has(.model-logo) { grid-template-columns: auto 1fr auto; }
+.model-logo { grid-row: span 2; align-self: center; inline-size: 1.75rem; block-size: 1.75rem; }
 .model-name { font-weight: 600; }
 .model-name code { font-weight: 400; color: var(--muted); }
 .model-detail { color: var(--muted); font-size: .8125rem; }
 .model-option[data-ready='false'] .model-detail { color: var(--syntax-string); }
-@media (max-width: 40rem) { .model-label { display: none; } }
+.model-group, .model-account { display: grid; gap: .375rem; align-content: start; }
+/* The connection form unfolds under its button and folds back the same way; --held-room is explained in model-switch.jsx */
+.start-screen { padding-block-end: var(--held-room, 0px); }
+.model-menu { padding-block-end: calc(.75rem + var(--held-room, 0px)); }
+.model-key { interpolate-size: allow-keywords; }
+.model-key::details-content { display: flow-root; /* keeps the margin of the form inside, or the page jumps by it at the end */ block-size: 0; overflow: clip; overflow-clip-margin: .25rem; opacity: 0; transition: block-size .24s var(--ease), opacity .18s var(--ease), content-visibility .24s allow-discrete; }
+.model-key[open]::details-content { block-size: auto; opacity: 1; }
+.model-key summary { inline-size: fit-content; display: inline-flex; align-items: center; gap: .375rem; border: 1px solid var(--button-line); list-style: none; }
+.model-key summary::-webkit-details-marker { display: none; }
+.model-key summary .icon { inline-size: .875rem; block-size: .875rem; transform: rotate(90deg); transition: transform .24s var(--ease); }
+.model-key[open] summary { border-color: var(--accent); background: var(--selected); color: var(--selected-ink); }
+.model-key[open] summary .icon { transform: rotate(-90deg); }
+.model-key form { position: relative; overflow: hidden; display: grid; gap: .75rem; margin-block-start: .375rem; padding: .75rem; border: 1px solid var(--line); border-radius: var(--card-radius); background: var(--surface); }
+.model-key fieldset { display: grid; gap: .625rem; min-inline-size: 0; margin: 0; padding: 0; border: 0; transition: opacity .18s var(--ease); }
+.model-key form:not([aria-busy]) fieldset:disabled { opacity: .5; }
+.model-key legend { padding: 0; margin-block-end: .375rem; font-size: .8125rem; }
+.model-close { position: absolute; inset-block-start: .375rem; inset-inline-end: .375rem; inline-size: 1.75rem; min-block-size: 1.75rem; display: grid; place-items: center; padding: 0; }
+.model-chips { display: flex; flex-wrap: wrap; gap: .375rem; }
+.model-chip { position: relative; cursor: pointer; }
+.model-chip input { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; min-height: 0; margin: 0; opacity: 0; cursor: inherit; }
+.model-chip span { display: block; padding: .25rem .625rem; border: 1px solid var(--button-line); border-radius: var(--radius); font-size: .8125rem; line-height: 1.25rem; transition: border-color .18s var(--ease), background-color .18s var(--ease), color .18s var(--ease); }
+.model-chip input:checked + span { border-color: var(--accent); background: var(--selected); color: var(--selected-ink); }
+.model-chip input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
+.model-chip:has(:disabled) { cursor: progress; }
+@media (hover: hover) {
+  .model-chip:not(:has(:checked, :disabled)):hover span { border-color: color-mix(in srgb, var(--accent) 60%, var(--line)); background: var(--hover); }
+  .model-key input:not([type='radio']):not(:disabled, :read-only, :focus-visible):hover { border-color: color-mix(in srgb, var(--accent) 60%, var(--control-line)); }
+}
+.model-key input:read-only { border-color: var(--line); color: var(--muted); }
+.model-choice > span { display: flex; justify-content: space-between; gap: .5rem; }
+.model-secret { position: relative; }
+.model-secret input { padding-inline-end: 2.25rem; }
+.model-secret input::-ms-reveal { display: none; }
+.model-secret .command { position: absolute; inset-block: .1875rem; inset-inline-end: .1875rem; inline-size: 1.625rem; min-height: 0; display: grid; place-items: center; padding: 0; }
+.model-foot { display: grid; gap: .625rem; }
+/* Effort: the name, the slider and the level stand on one line */
+.model-effort { display: grid; grid-template-columns: auto minmax(0, 24rem) 3.5rem; justify-content: start; align-items: center; gap: .875rem; min-block-size: 1.875rem; font-size: .8125rem; }
+.model-effort output { font-weight: 600; color: var(--accent); animation: effort-name .22s var(--ease); }
+.effort-slider { position: relative; block-size: 1.875rem; }
+.model-key .effort-slider input { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; min-height: 0; margin: 0; padding: 0; opacity: 0; cursor: grab; }
+.model-key .effort-slider input:active { cursor: grabbing; }
+.effort-rail { position: absolute; inset-block: 0; inset-inline: .5rem; pointer-events: none; }
+.effort-rail::before, .effort-fill { content: ''; position: absolute; inset-block-start: calc(50% - .1875rem); inset-inline-start: -.1875rem; block-size: .375rem; border-radius: 1rem; }
+.effort-rail::before { inset-inline-end: -.1875rem; background: var(--line); }
+.effort-fill { inline-size: calc(var(--at) * 100% + .375rem); background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 45%, var(--surface)), var(--accent)); transition: inline-size .28s var(--ease); }
+.effort-stop { position: absolute; inset-block-start: calc(50% - .125rem); inline-size: .25rem; block-size: .25rem; margin-inline-start: -.125rem; border-radius: 50%; background: var(--control-line); transition: background-color .28s var(--ease); }
+.effort-stop[data-passed] { background: var(--surface); }
+/* The higher the level, the wider the glow around the handle */
+.effort-thumb {
+  position: absolute; inset-block-start: calc(50% - .5625rem); inset-inline-start: calc(var(--at) * 100%); inline-size: 1.125rem; block-size: 1.125rem; margin-inline-start: -.5625rem; box-sizing: border-box;
+  border: 2px solid var(--accent); border-radius: 50%; background: var(--surface); --glow: calc(2px + 4px * var(--at));
+  box-shadow: 0 0 0 var(--glow) color-mix(in srgb, var(--accent) 22%, transparent);
+  transition: inset-inline-start .28s var(--ease), box-shadow .28s var(--ease), transform .18s var(--ease), background-color .18s var(--ease);
+}
+@media (hover: hover) { .effort-slider input:hover + .effort-rail .effort-thumb { transform: scale(1.12); } }
+.effort-slider input:active + .effort-rail .effort-thumb { transform: scale(1.22); background: var(--accent); }
+.effort-slider input:focus-visible + .effort-rail .effort-thumb { outline: 2px solid var(--accent); outline-offset: 3px; }
+@keyframes effort-name { from { opacity: 0; transform: translateY(4px); } }
+@media (prefers-reduced-motion: reduce) {
+  .model-effort output { animation: none; }
+  .effort-fill, .effort-stop, .effort-thumb { transition: none; }
+}
+.model-choice.model-installed { grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: .5rem; }
+.model-choice.model-installed select { min-height: var(--command-height); padding-block: 0; }
+/* Two lines are kept for the answer, so the form stays the same while it works */
+.model-result { min-block-size: 2.25rem; font-size: .8125rem; line-height: 1.125rem; }
+.model-result p { margin: 0; font-size: inherit; }
+.model-key form[aria-busy]::after {
+  content: ''; position: absolute; inset: auto 0 0; block-size: 2px;
+  background: linear-gradient(90deg, transparent, var(--accent), transparent) 0 0 / 50% 100% no-repeat; animation: model-run 1s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .model-key::details-content, .model-key summary .icon, .model-key fieldset, .model-chip span { transition: none; }
+  .model-key form[aria-busy]::after { animation: none; background: var(--accent); }
+}
+.model-choice { display: grid; gap: .25rem; font-size: .8125rem; }
+.model-choice select {
+  width: 100%; min-width: 0; min-height: var(--field-height); padding: .25rem .5rem; border: 1px solid var(--control-line);
+  border-radius: var(--radius); color: var(--ink); background: var(--source); font: inherit;
+}
+.model-actions { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .5rem; }
+.model-actions .command { border: 1px solid var(--button-line); }
+.model-key a { color: var(--accent); }
+.model-note { margin: 0; color: var(--muted); font-size: .8125rem; }
+.model-note:empty { display: none; }
+.model-group p { margin: 0; }
+.model-group p:empty { display: none; }
+.model-account > .command { justify-self: start; border: 1px solid var(--button-line); }
+@media (max-width: 40rem) {
+  .model-label { display: none; }
+  .model-menu { position: fixed; inset-block-start: auto; inset-inline: 1rem; inline-size: auto; max-block-size: calc(100dvh - 11rem); }
+}
 
 .search-also { margin: 0 var(--edge) .5rem; font-size: .8125rem; color: var(--muted); overflow-wrap: anywhere; }
 .search-also code { color: var(--ink); }
@@ -1461,26 +1594,118 @@ input:not([type='checkbox']):not([type='radio']):focus-visible, select:focus-vis
 
 /* Стартовый экран: до открытия первого снимка */
 .workspace-empty .repository-panel.start-screen { align-self: stretch; background: var(--source); border-block-end: 0; box-shadow: none; overflow: auto; }
-.start-screen .panel-heading { border-block-end: 1px solid var(--line); position: sticky; inset-block-start: 0; z-index: 2; }
+/* No bar on the start page: the logo and the theme button stand in the corners and scroll away with the page */
+.workspace-empty .start-screen .panel-heading { position: absolute; inset: 0 0 auto; z-index: 2; border: 0; background: none; box-shadow: none; }
 .start-screen .panel-heading .brand { border-inline-start: 0; padding-inline-start: 0; font-size: 1.0625rem; color: var(--ink); }
-.start-screen > :not(.panel-heading) { max-inline-size: 40rem; margin-inline: auto; padding-inline: var(--edge); box-sizing: border-box; width: 100%; }
-.start-intro { padding-block-start: clamp(2rem, 9vh, 5.5rem); }
-.start-intro h1 { margin: 0; font-size: clamp(1.5rem, 3vw, 2rem); font-weight: 600; line-height: 1.18; letter-spacing: -.02em; }
-.start-intro p { margin: 1rem 0 0; color: var(--muted); font-size: 1.0625rem; line-height: 1.55; }
-.start-screen .import-panel { padding-block: 2rem 0; }
-.start-screen .import-form label { font-size: .9375rem; }
-.start-screen .import-form input, .start-screen .import-form .import-button { min-height: 2.75rem; font-size: 1rem; }
-.start-screen .import-form .import-button { padding-inline: 1.5rem; }
-.start-screen .hint { font-size: .875rem; margin-block-start: .625rem; }
-.start-examples { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-block-start: 1rem; color: var(--muted); font-size: .875rem; }
-.example-repository { min-height: 2rem; padding-inline: .75rem; border: 1px solid var(--button-line); border-radius: var(--radius); font-family: var(--mono); font-size: .8125rem; }
-.start-screen .snapshot-catalog { margin-block-start: 2rem; }
-.start-screen .snapshot-catalog h2 { font-size: 1rem; }
-.start-steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.5rem; margin: 2.5rem auto 0; padding-block: 1.75rem 3rem; border-block-start: 1px solid var(--line); list-style: none; counter-reset: step; }
-.start-steps li { display: flex; flex-direction: column; gap: .375rem; counter-increment: step; font-size: .875rem; line-height: 1.5; color: var(--muted); }
-.start-steps li::before { content: counter(step); display: grid; place-items: center; inline-size: 2rem; block-size: 2rem; border-radius: 50%; background: var(--selected); color: var(--selected-ink); font-weight: 600; }
-.start-steps strong { color: var(--ink); font-size: .9375rem; }
-@media (max-width: 40rem) { .start-steps { grid-template-columns: minmax(0, 1fr); } }
+.start-layout { --start-top: 3.25rem; display: grid; grid-template-columns: minmax(0, 40rem); justify-content: center; align-content: start; row-gap: 2.5rem; padding: var(--start-top) var(--edge) 3rem; }
+/* Every section: one kind of heading, the same gap under it, the same entrance */
+.start-layout > * { animation: model-in .32s var(--ease) both; }
+.start-layout > :nth-child(2) { animation-delay: .05s; }
+.start-layout > :nth-child(3) { animation-delay: .1s; }
+.start-layout > :nth-child(n + 4) { animation-delay: .15s; }
+.start-screen :is(h2, .import-form label) { margin: 0; font-size: 1rem; font-weight: 600; line-height: 1.4; }
+.start-intro h1 { margin: 0; font-size: clamp(1.625rem, 3.2vw, 2.25rem); font-weight: 600; line-height: 1.15; letter-spacing: -.02em; text-wrap: balance; }
+.start-intro p { margin: .875rem 0 0; color: var(--muted); font-size: 1.0625rem; line-height: 1.55; text-wrap: pretty; }
+
+/* The address field and its button are one card; it answers to focus and hover like the cards of the models */
+.start-screen .import-panel { position: relative; max-width: none; padding: 0; }
+.start-screen .import-form label { margin-block-end: .625rem; }
+.start-screen .import-form .form-row {
+  position: relative; overflow: hidden; gap: .375rem; padding: .375rem; border: 1px solid var(--control-line); border-radius: var(--card-radius); background: var(--surface);
+  transition: border-color .18s var(--ease), box-shadow .18s var(--ease);
+}
+.start-screen .import-form input { min-height: 2.75rem; padding-inline: .75rem; border-color: transparent; background: transparent; box-shadow: none; font-size: 1rem; }
+.repository-panel.start-screen .import-form input:is(:hover, :focus, :focus-visible) { outline: 0; border-color: transparent; background: transparent; box-shadow: none; }
+.start-screen .import-form .form-row:has(input:focus-visible) { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 25%, transparent), var(--shadow-md); }
+:root .repository-panel.start-screen .import-form .import-button { min-height: 2.75rem; padding-inline: 1.5rem; border-color: var(--accent); background: var(--accent); color: var(--source); font-size: 1rem; font-weight: 600; }
+:root .repository-panel.start-screen .import-form .import-button:not(:disabled):is(:hover, :active) { background: color-mix(in srgb, var(--accent) 86%, var(--ink)); color: var(--source); }
+.start-screen .hint { font-size: .8125rem; margin-block-start: .625rem; }
+.start-screen .import-panel > .error { margin-block: .875rem 0; font-size: .875rem; }
+/* The progress line stands in the gap between sections, so nothing below it moves */
+.start-screen .import-status { position: absolute; inset-block-start: calc(100% + .625rem); margin: 0; font-size: .8125rem; line-height: 1.25rem; }
+.start-examples { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-block-start: .875rem; color: var(--muted); font-size: .8125rem; }
+.example-repository { min-height: 2rem; padding-inline: .75rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); font-family: var(--mono); font-size: .8125rem; }
+
+.start-model { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .625rem; font-size: .875rem; line-height: 1.4; }
+.start-model > * { grid-column: 1 / -1; }
+.start-model > .model-account { grid-column: auto; }
+.start-model .model-group { grid-template-columns: subgrid; gap: .625rem; margin-block-start: .5rem; }
+.start-model .model-group > p { grid-column: 1 / -1; }
+.start-model .model-thorough { margin-block-start: .5rem; padding: .625rem .75rem; column-gap: .625rem; border: 1px solid var(--line); border-radius: var(--card-radius); background: var(--surface); }
+
+.start-history .snapshot-catalog { margin: 0; padding: 0; border: 0; }
+.start-history .snapshot-catalog + .snapshot-catalog { margin-block-start: 2rem; }
+.start-history .snapshot-catalog-heading { min-block-size: 1.4rem; }
+.start-history .snapshot-catalog-heading .command { margin-block: -.25rem; padding-inline: .375rem; font-size: .8125rem; }
+.start-history ul { display: grid; gap: .375rem; margin-block-start: .625rem; }
+.start-history .history-row {
+  position: relative; overflow: hidden; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: center; gap: .125rem .25rem;
+  min-block-size: 3.5rem; box-sizing: border-box; padding: .5rem .25rem .5rem .75rem; border: 1px solid var(--line); border-radius: var(--card-radius); background: var(--surface);
+}
+.start-history .history-row .snapshot-open { min-height: 0; padding: 0; background: none; box-shadow: none; transform: none; font-size: .875rem; }
+.start-history .history-row .snapshot-open > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The whole row opens the repository; the cross stays above that area */
+.start-history .history-row .snapshot-open::after { content: ''; position: absolute; inset: 0; }
+.start-history .history-row .snapshot-open:focus-visible { outline: 0; }
+.start-history .history-row:has(.snapshot-open:focus-visible) { outline: 2px solid var(--accent); outline-offset: -2px; }
+.start-history .history-when { white-space: normal; line-height: 1.4; }
+.start-history .history-remove { position: relative; z-index: 1; grid-column: 2; grid-row: 1 / 3; align-self: center; transition: opacity .15s var(--ease); }
+
+/* Steps are read, not pressed: a line joins the numbers and nothing reacts to the pointer */
+.start-steps ol { display: grid; margin: .875rem 0 0; padding: 0; list-style: none; counter-reset: step; }
+.start-steps li { position: relative; display: grid; grid-template-columns: 1.75rem minmax(0, 1fr); gap: .25rem .75rem; padding-block-end: 1.5rem; counter-increment: step; font-size: .8125rem; line-height: 1.5; color: var(--muted); }
+.start-steps li:last-child { padding-block-end: 0; }
+.start-steps li::before { content: counter(step); grid-row: 1 / 3; display: grid; place-items: center; inline-size: 1.75rem; block-size: 1.75rem; border-radius: 50%; background: var(--selected); color: var(--selected-ink); font-weight: 600; }
+.start-steps li:not(:last-child)::after { content: ''; position: absolute; inset: 2.125rem auto .375rem .875rem; inline-size: 1px; background: var(--line); }
+.start-steps strong { align-self: center; min-block-size: 1.75rem; display: flex; align-items: center; color: var(--ink); font-size: .875rem; font-weight: 600; }
+.start-steps li > span { grid-column: 2; }
+
+/* One answer to the pointer and one sign of work for everything that can be pressed here */
+.start-screen :is(.history-row, .example-repository, .model-thorough) { transition: border-color .18s var(--ease), background-color .18s var(--ease), box-shadow .18s var(--ease); }
+@media (hover: hover) {
+  .start-screen :is(.history-row, .model-thorough, .example-repository:not(:disabled)):hover { border-color: color-mix(in srgb, var(--accent) 60%, var(--line)); background: var(--hover); box-shadow: var(--shadow-sm); }
+  .start-screen .import-form .form-row:not(:has(input:focus-visible)):hover { border-color: color-mix(in srgb, var(--accent) 60%, var(--line)); }
+  .start-history .history-row:not(:hover, :focus-within) .history-remove { opacity: 0; }
+}
+.start-screen :is(.import-form[aria-busy] .form-row, .history-row[data-pending])::after {
+  content: ''; position: absolute; inset: auto 0 0; block-size: 2px;
+  background: linear-gradient(90deg, transparent, var(--accent), transparent) 0 0 / 50% 100% no-repeat; animation: model-run 1s linear infinite;
+}
+.start-screen .history-row[data-pending] { border-color: var(--accent); background: var(--selected); }
+@media (prefers-reduced-motion: reduce) {
+  .start-layout > *, .start-screen :is(.form-row, .history-row)::after { animation: none; }
+  .start-screen :is(.import-form[aria-busy] .form-row, .history-row[data-pending])::after { background: var(--accent); }
+}
+
+/* Side columns: history on the left, steps on the right. The last row takes the spare height, so a long history does not pull the middle apart */
+@media (min-width: 62rem) {
+  .start-layout { grid-template: auto auto auto 1fr / minmax(0, 40rem) 14rem; column-gap: 2.5rem; }
+  .start-layout > :is(.start-history, .start-steps) { padding-block-start: .5rem; }
+  .start-layout:not(:has(.start-history)) .start-steps { grid-column: 2; grid-row: 1 / -1; }
+  .start-layout:has(.start-history) { grid-template-columns: 16rem minmax(0, 40rem); }
+  .start-layout:has(.start-history) > * { grid-column: 2; }
+  .start-layout > .start-history { grid-column: 1; grid-row: 1 / -1; }
+  .start-history ul { max-block-size: 65vh; overflow-y: auto; }
+}
+@media (min-width: 77rem) {
+  .start-layout:has(.start-history) { grid-template-columns: 16rem minmax(0, 40rem) 14rem; }
+  .start-layout:has(.start-history) > .start-steps { grid-column: 3; grid-row: 1 / -1; }
+}
+/* On the start page the form lies across both columns, so the cards below move down less */
+@media (min-width: 40.01rem) {
+  .start-model > .model-account { align-self: start; }
+  .start-model .model-key { inline-size: calc(200% + .625rem); }
+  .start-model > .model-account .model-key fieldset { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .start-model .model-group > .model-account { align-self: start; }
+  /* The block of the right card opens leftwards under both; only its visible parts catch the pointer, the left button lies below them */
+  .start-model .model-group > .model-account:nth-of-type(2) .model-key { margin-inline-start: calc(-100% - .625rem); pointer-events: none; }
+  .start-model .model-group > .model-account:nth-of-type(2) .model-key summary { margin-inline-start: calc(50% + .3125rem); }
+  .start-model .model-group .model-key :is(summary, form) { pointer-events: auto; }
+  .start-model .model-key :is(.model-chips, .model-foot) { grid-column: 1 / -1; }
+  .start-model .model-foot { grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 1rem; }
+  .start-model .model-result { order: -1; }
+}
+@media (max-width: 40rem) { .start-model { grid-template-columns: minmax(0, 1fr); } }
 
 /* ===== «Маршрут»: one scenario of the project — chain of its files, steps on the left, the code of the step ===== */
 .workspace[data-center-view='route'] .file-view { display: none; }
