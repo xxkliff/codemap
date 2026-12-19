@@ -15,6 +15,7 @@ from tempfile import TemporaryDirectory
 SETTINGS_NAME = "settings.env"
 KEY_NAME = "CODEMAP_LLM_API_KEY"
 PREFERRED_PORT = 8002
+START_PAGE = "?start=1"  # a launch opens the start page, not the repository that was open last
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)  # Windows only: without it git opens a console window
 SELF_CHECK_REPOSITORY = "https://github.com/octocat/Hello-World.git"
 SETTINGS_TEMPLATE = f"""# Настройки CodeMap. Файл можно править в Блокноте, после правки перезапустите программу.
@@ -252,7 +253,7 @@ def main(argv: list[str] | None = None) -> int:
         existing = tray_module.running_url(root / "data")
         if existing:
             if not arguments.no_browser:
-                webbrowser.open(existing)
+                webbrowser.open(existing + START_PAGE)
             return 0
         tray_module.redirect_output(root / "data" / tray_module.LOG_NAME)
     if not git_works():
@@ -272,12 +273,12 @@ def main(argv: list[str] | None = None) -> int:
 
         quiet_connection_resets()
         return tray_module.run(
-            application, port=port, root=root, open_browser=not arguments.no_browser,
+            application, port=port, root=root, first_page=None if arguments.no_browser else url + START_PAGE,
             provider_title=qa.provider_title,
         )
     print(f"\nCodeMap запущен: {url}\nЧтобы остановить, закройте это окно или нажмите Ctrl+C.\n", flush=True)
     if not arguments.no_browser:
-        open_browser_when_ready(url, port)
+        open_browser_when_ready(url + START_PAGE, port)
     uvicorn.run(application, host="127.0.0.1", port=port, log_level="warning")
     return 0
 

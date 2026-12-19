@@ -80,6 +80,8 @@ function Catalog({ view, openSnapshot, onCatalog, focusDisclosure, pending, setP
   }
 
   const maxMiB = Math.round(view.limits.bytes / 1_000_000);
+  // On the start page the history already opens the saved snapshots of its repositories.
+  const snapshots = start ? view.catalog.filter((item) => !recent.some((entry) => entry.repository === item.repository)) : view.catalog;
   const lists = <>
     {recent.length > 0 && <section className="snapshot-catalog history-list" aria-labelledby="history-title">
       <div className="snapshot-catalog-heading">
@@ -101,16 +103,16 @@ function Catalog({ view, openSnapshot, onCatalog, focusDisclosure, pending, setP
         </li>;
       })}</ul>
     </section>}
-    {view.catalog.length > 0 && <section className="snapshot-catalog" aria-labelledby="snapshot-catalog-title">
+    {snapshots.length > 0 && <section className="snapshot-catalog" aria-labelledby="snapshot-catalog-title">
       <div className="snapshot-catalog-heading">
         <h2 id="snapshot-catalog-title">Сохранённые снимки</h2>
         {view.snapshot && <button className="command" type="button" disabled={pending}
           onClick={() => importRepository(`https://github.com/${view.snapshot.repository}`)}>Обновить текущий</button>}
       </div>
-      <ul role="list">{view.catalog.map((item) => {
+      <ul role="list">{snapshots.map((item) => {
         const key = `${item.repository}@${item.sha}`;
         return <li className="snapshot-row" key={key}>
-          {item.active ? <span className="snapshot-open" aria-current="true"><span>{item.repository}</span><code>{item.sha.slice(0, 7)}</code></span>
+          {item.active && view.snapshot ? <span className="snapshot-open" aria-current="true"><span>{item.repository}</span><code>{item.sha.slice(0, 7)}</code></span>
             : <button className="command snapshot-open" type="button" title={item.sha} onClick={() => open(item)}>
                 <span>{item.repository}</span><code>{item.sha.slice(0, 7)}</code>
               </button>}
@@ -152,7 +154,7 @@ function Catalog({ view, openSnapshot, onCatalog, focusDisclosure, pending, setP
   </div>;
   return start ? <>
     {panel}
-    {(recent.length > 0 || view.catalog.length > 0) && <aside className="start-history">{lists}</aside>}
+    {(recent.length > 0 || snapshots.length > 0) && <aside className="start-history">{lists}</aside>}
   </> : panel;
 }
 

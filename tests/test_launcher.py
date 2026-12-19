@@ -126,6 +126,29 @@ class StartTests(unittest.TestCase):
         served.assert_called_once()
 
 
+class StartPageTests(unittest.TestCase):
+    def test_launch_opens_the_start_page_and_keeps_the_open_repository(self):
+        from fastapi.testclient import TestClient
+
+        from codemap import repository, storage
+        from codemap.app import create_app
+
+        folder = Path(self.enterContext(TemporaryDirectory()))
+        with patch.object(launcher, "app_dir", return_value=folder), patch("builtins.print"), patch("uvicorn.run"), \
+                patch.object(launcher, "open_browser_when_ready") as opened:
+            launcher.main(["--no-tray"])
+        self.assertRegex(opened.call_args.args[0], r"^http://127\.0\.0\.1:\d+/\?start=1$")
+
+        database = folder / "start.sqlite3"
+        with TestClient(create_app(database)) as client:
+            storage.save_snapshot(database, "owner/project", "a" * 40, [repository.SourceFile("main.py", "x = 1\n")])
+            start = client.get("/workspace?start=1").json()
+            self.assertIsNone(start["snapshot"])
+            self.assertEqual([item["repository"] for item in start["catalog"]], ["owner/project"])
+            self.assertEqual(client.get("/?start=1").status_code, 200)
+            self.assertEqual(client.get("/workspace").json()["snapshot"]["repository"], "owner/project")
+
+
 class PortableMessageTests(unittest.TestCase):
     def test_missing_key_in_portable_mode_explains_where_to_put_it(self):
         from codemap import qa

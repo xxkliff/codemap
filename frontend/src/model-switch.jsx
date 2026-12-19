@@ -340,15 +340,15 @@ function ModelOptions({ model, urls }) {
     {thorough}
     <p className={offline ? 'model-note' : 'sr-only'} role="status">{offline ? 'Сервер CodeMap не отвечает. Пробуем ещё раз…' : 'Проверяем, какие модели готовы…'}</p>
   </>;
-  const chosen = pending ?? status.active;
   const account = (item) => <div key={item.id} className="model-account">
     <label className="model-option" data-ready={String(item.ready)} data-pending={pending === item.id ? '' : undefined}
       onClick={(event) => {
         // detail is 0 when the arrow keys move the choice: they must not be thrown into the form
         if (item.id === 'cloud' && !item.ready && event.detail) setKeyRequest((count) => count + 1);
       }}>
-      <input type="radio" name="llm-provider" value={item.id} checked={chosen === item.id} disabled={busy}
-        onChange={() => change('PUT', { provider: item.id })} />
+      {/* Not disabled while the server works: a disabled field would lose the focus of the keyboard */}
+      <input type="radio" name="llm-provider" value={item.id} checked={status.active === item.id} aria-disabled={busy}
+        onChange={() => { if (!busy) change('PUT', { provider: item.id }); }} />
       <span className="model-name">{item.title} {item.model && <code>{item.model}</code>}</span>
       <ModelLogo id={item.id} />
       <span className="model-detail"><span>{item.ready ? 'Готова. ' : 'Не готова. '}{item.detail}</span>{pending === item.id && <span>Переключаем…</span>}</span>

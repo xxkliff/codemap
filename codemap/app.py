@@ -647,7 +647,8 @@ def create_app(database: Path = DEFAULT_DATABASE) -> FastAPI:
     def workspace_context(request: Request, *, url: str = "", message: str = "") -> dict:
         query = request.query_params
         requested_path = query.get("file")
-        snapshot = storage.active_snapshot(database, requested_path)
+        # ?start=1 is the start page: the open repository stays as it is, it is only not shown.
+        snapshot = None if "start" in query else storage.active_snapshot(database, requested_path)
         if ("repository" in query or "sha" in query) and (
             snapshot is None or query.get("repository") != snapshot.repository or query.get("sha") != snapshot.sha
         ):
