@@ -1146,6 +1146,13 @@
   line-height: 1.3;
 }
 
+.workspace .tree .tree > li > :is(.tree-row, details > summary.tree-row) {
+  margin-inline-start: calc(var(--tree-inset) + min((var(--depth) - 1) * var(--depth-step), var(--max-indent)) + 10px);
+  padding-inline-start: 6px;
+  border-start-start-radius: 5px;
+  border-end-start-radius: 5px;
+}
+
 .workspace summary.tree-row {
   color: var(--text-primary);
   font-weight: 400;
