@@ -38,8 +38,8 @@ export function ThemeToggle({ graphDemo = false, graphTheme = 'zed', onGraphThem
   const root = useRef(null);
   const trigger = useRef(null);
   const graphOptions = [
-    { key: 'zed', themeId: 'graphite', graphThemeId: 'zed', name: 'Серый Zed', icon: 'contrast' },
-    { key: '70d3ef8', themeId: 'graphite', graphThemeId: '70d3ef8', name: 'Графит (70d3ef8)', icon: 'contrast' },
+    { key: 'zed', themeId: 'graphite', graphThemeId: 'zed', name: 'Серый', icon: 'contrast' },
+    { key: '70d3ef8', themeId: 'graphite', graphThemeId: '70d3ef8', name: 'Графит', icon: 'contrast' },
     { key: 'dark', themeId: 'dark', graphThemeId: '70d3ef8', name: 'Тёмная', icon: 'moon' },
     { key: 'light', themeId: 'light', graphThemeId: '70d3ef8', name: 'Светлая', icon: 'sun' },
   ];
