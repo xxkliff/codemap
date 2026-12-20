@@ -4,6 +4,7 @@ import { requestJson, streamAnswer, tabArrow, withQuery } from './api.js';
 import { ASK_EVENT } from './ask.js';
 import { formatModelName, shortUnavailableReason } from './llm.js';
 import { FrostComposer } from './frost-composer.jsx';
+import { ActivityLog, upsertStep } from './activity-log.jsx';
 import { SelectMenu, Tooltip } from './ui.jsx';
 import { getPlace, subscribePlace } from '../../codemap/static/inspector-place.mjs';
 import { GuideResults, HistoryEntries, MapEntries, SearchResults } from './discovery.jsx';
@@ -29,16 +30,20 @@ function ErrorText({ text }) {
 function WikiEntries({ entries }) {
   return entries.map(({ question, answer, url, call }, index) => (
     <article className="question-entry" key={`wiki-${index}`}>
-      <p className="external-label">DeepWiki через MCP · ответ не проверен по строкам снимка</p>
-      <h3>{question}</h3>
-      <p className="external-answer"><InlineCode text={answer} /></p>
-      {url && <a className="command github-link" href={url} target="_blank" rel="noopener noreferrer">
-        <span className="github-label">Открыть в DeepWiki</span><Icon name="external" /></a>}
-      <details className="external-call">
-        <summary>Как вызван MCP</summary>
-        <p>Сервер: <code>{call.server}</code>, инструмент: <code>{call.tool}</code></p>
-        <pre>{JSON.stringify(call.arguments, null, 2)}</pre>
-      </details>
+      <div className="question-user-row">
+        <div className="question-user-bubble">{question}</div>
+      </div>
+      <div className="question-assistant-body">
+        <p className="external-label">DeepWiki через MCP · ответ не проверен по строкам снимка</p>
+        <p className="external-answer"><InlineCode text={answer} /></p>
+        {url && <a className="command github-link" href={url} target="_blank" rel="noopener noreferrer">
+          <span className="github-label">Открыть в DeepWiki</span><Icon name="external" /></a>}
+        <details className="external-call">
+          <summary>Как вызван MCP</summary>
+          <p>Сервер: <code>{call.server}</code>, инструмент: <code>{call.tool}</code></p>
+          <pre>{JSON.stringify(call.arguments, null, 2)}</pre>
+        </details>
+      </div>
     </article>
   ));
 }
@@ -57,6 +62,7 @@ function Questions({ snapshot, urls, active, openSource, selected, graphDemo = f
   const [loading, setLoading] = useState(true);
   const [stage, setStage] = useState('');
   const [pending, setPending] = useState(false);
+  const [liveTurn, setLiveTurn] = useState(null);
   const [wiki, setWiki] = useState([]);
   const [wikiPending, setWikiPending] = useState(false);
   const [modelMenuOpen, setModelMenuOpen] = useState(false);
@@ -67,6 +73,8 @@ function Questions({ snapshot, urls, active, openSource, selected, graphDemo = f
   const modelMenuRef = useRef(null);
   const modeMenuRef = useRef(null);
   const scrollRequested = useRef(false);
+  const isNearBottom = useRef(true);
+  const userExpandedRef = useRef(false);
   const request = useRef(null);
 
   async function loadHistory() {
@@ -92,36 +100,85 @@ function Questions({ snapshot, urls, active, openSource, selected, graphDemo = f
     return () => request.current?.abort();
   }, []);
 
+  function handleBodyScroll() {
+    const element = body.current;
+    if (!element) return;
+    isNearBottom.current = element.scrollHeight - element.scrollTop - element.clientHeight <= 48;
+  }
+
   useLayoutEffect(() => {
-    if (active && scrollRequested.current && body.current?.clientHeight) {
+    if (!active || !body.current?.clientHeight) return;
+    if (scrollRequested.current || isNearBottom.current) {
       body.current.scrollTop = body.current.scrollHeight;
       scrollRequested.current = false;
     }
-  }, [entries, active]);
+  }, [entries, liveTurn, wiki, active]);
 
-  async function submit(event) {
-    event.preventDefault();
-    const value = question.trim();
+  async function askQuestion(rawValue, { focusInput = false } = {}) {
+    const value = String(rawValue ?? '').trim();
     if (!value || loading || pending) return;
     setError('');
     setPending(true);
     setStage('searching');
-    const focusInput = document.activeElement === send.current;
+    userExpandedRef.current = false;
+    isNearBottom.current = true;
+    scrollRequested.current = true;
+    setLiveTurn({ question: value, startedAt: Date.now(), steps: [], expanded: false });
     const controller = new AbortController();
     request.current = controller;
     try {
-      const data = await streamAnswer(urls.ask, { ...snapshot, question: value }, setStage, controller.signal);
-      scrollRequested.current = true;
-      setEntries((previous) => [...(previous ?? []), { ...data, question: value }]);
+      const data = await streamAnswer(
+        urls.ask,
+        { ...snapshot, question: value },
+        setStage,
+        controller.signal,
+        (streamEvent) => {
+          if (streamEvent.type === 'step') {
+            setLiveTurn((previous) => (
+              previous ? { ...previous, steps: upsertStep(previous.steps, streamEvent.step) } : previous
+            ));
+          }
+        },
+      );
+      setLiveTurn(null);
+      setEntries((previous) => [
+        ...(previous ?? []),
+        { ...data, question: value, defaultExpanded: userExpandedRef.current },
+      ]);
       setQuestion('');
-    } catch (error) { if (!controller.signal.aborted) setError(error.message); }
-    finally {
+    } catch (err) {
+      if (!controller.signal.aborted) {
+        setLiveTurn(null);
+        if (err.code === 'model_unavailable' || err.trace) {
+          setEntries((previous) => [
+            ...(previous ?? []),
+            {
+              id: `err-${Date.now()}`,
+              question: value,
+              answer: null,
+              sources: [],
+              status: err.code === 'model_unavailable' ? 'model_unavailable' : 'error',
+              trace: err.trace ?? null,
+              errorMessage: err.message,
+              defaultExpanded: userExpandedRef.current,
+            },
+          ]);
+        } else {
+          setError(err.message);
+        }
+      }
+    } finally {
       if (!controller.signal.aborted) {
         setStage('');
         setPending(false);
         if (focusInput && document.activeElement === document.body && input.current?.getClientRects().length) input.current.focus();
       }
     }
+  }
+
+  function submit(event) {
+    event.preventDefault();
+    askQuestion(question, { focusInput: document.activeElement === send.current });
   }
 
   async function askWiki() {
@@ -162,7 +219,7 @@ function Questions({ snapshot, urls, active, openSource, selected, graphDemo = f
     return () => document.removeEventListener('pointerdown', outside);
   }, [modelMenuOpen, modeMenuOpen]);
 
-  const showClaudeEmpty = graphDemo && !loading && !loadError && entries?.length === 0 && !wiki.length;
+  const showClaudeEmpty = graphDemo && !loading && !loadError && entries?.length === 0 && !wiki.length && !liveTurn;
   const llmStatus = llm?.status ?? null;
   const activeProvider = llmStatus?.providers.find((item) => item.id === llmStatus.active) ?? null;
   const activeFormatted = activeProvider ? formatModelName(activeProvider.model) : null;
@@ -239,11 +296,11 @@ function Questions({ snapshot, urls, active, openSource, selected, graphDemo = f
   }
 
   return <div id="questions-content" className="question-tab-panel" role="tabpanel" aria-labelledby="questions-tab" hidden={!active}>
-    <div ref={body} className="question-body" role="region" aria-label="История вопросов" tabIndex={0}>
+    <div ref={body} className="question-body" role="region" aria-label="История вопросов" tabIndex={0} onScroll={handleBodyScroll}>
       {(!graphDemo || loading) && (
         <p className="loading history-status" role="status">{loading
           ? 'Загружаем историю…'
-          : entries?.length === 0 && !wiki.length
+          : entries?.length === 0 && !wiki.length && !liveTurn
             ? 'В этом снимке пока нет вопросов'
             : ''}</p>
       )}
@@ -263,7 +320,31 @@ function Questions({ snapshot, urls, active, openSource, selected, graphDemo = f
       )}
       {loadError && <><p className="error" role="alert">{loadError}</p>
         <button className="command" type="button" onClick={loadHistory} disabled={pending}>Повторить</button></>}
-      <div className="question-entries"><HistoryEntries entries={entries ?? []} openSource={openSource} selected={selected} /><WikiEntries entries={wiki} /></div>
+      <div className="question-entries">
+        <HistoryEntries entries={entries ?? []} openSource={openSource} selected={selected}
+          onRetry={(retryText) => askQuestion(retryText)} onOpenModelSettings={openModelSettings} />
+        {liveTurn && (
+          <article className="question-entry is-pending">
+            <div className="question-user-row">
+              <div className="question-user-bubble">{liveTurn.question}</div>
+            </div>
+            <div className="question-assistant-body">
+              <ActivityLog
+                steps={liveTurn.steps}
+                running
+                startedAt={liveTurn.startedAt}
+                expanded={liveTurn.expanded}
+                onToggle={(next) => {
+                  userExpandedRef.current = next;
+                  setLiveTurn((previous) => (previous ? { ...previous, expanded: next } : previous));
+                }}
+                openSource={openSource}
+              />
+            </div>
+          </article>
+        )}
+        <WikiEntries entries={wiki} />
+      </div>
     </div>
     <form className="question-form" onSubmit={submit}>
       {graphDemo ? (
@@ -403,7 +484,7 @@ function Questions({ snapshot, urls, active, openSource, selected, graphDemo = f
           </div>
         </>
       )}
-      <p className="loading question-status" role="status">{wikiPending ? 'Спрашиваем DeepWiki через MCP…' : stages[stage]}</p>
+      <p className="loading question-status" role="status">{wikiPending ? 'Спрашиваем DeepWiki через MCP…' : (!liveTurn ? stages[stage] : '')}</p>
       {error && <p className="error question-error" role="alert"><ErrorText text={error} /></p>}
     </form>
   </div>;

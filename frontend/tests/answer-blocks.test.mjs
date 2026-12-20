@@ -85,6 +85,6 @@ test('HistoryEntries marks only the matching source citation as active', () => {
 
   assert.equal((html.match(/data-active="true"/g) ?? []).length, 1);
   assert.equal((html.match(/aria-current="location"/g) ?? []).length, 1);
-  assert.match(html, /class="question-sources-head"><span>Источники<\/span><span class="sources-count">2<\/span>/);
+  assert.match(html, /class="question-sources-head"><span>Источники<\/span><span class="sources-count">1 файл<\/span>/);
   assert.match(html, /<code class="question-source-path"><span class="question-source-file">signer\.py<\/span><span class="question-source-folder">src\/itsdangerous\/<\/span><\/code>/);
 });

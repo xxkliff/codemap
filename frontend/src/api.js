@@ -17,7 +17,7 @@ export async function requestJson(url, { method = 'GET', body, signal } = {}) {
   return { data, location: response.headers.get('Location') };
 }
 
-export async function streamAnswer(url, body, setStage, signal) {
+export async function streamAnswer(url, body, setStage, signal, onEvent) {
   const response = await fetch(url, {
     method: 'POST', signal, cache: 'no-store',
     headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream' },
@@ -31,15 +31,28 @@ export async function streamAnswer(url, body, setStage, signal) {
     while (true) {
       const { value, done } = await reader.read();
       buffer += decoder.decode(value, { stream: !done });
-      const frames = buffer.split('\n\n');
+      const frames = buffer.split(/\r?\n\r?\n/);
       buffer = frames.pop();
       for (const frame of frames) {
-        const [name, line] = frame.split('\n');
-        if (!name.startsWith('event: ') || !line?.startsWith('data: ')) continue;
-        const data = JSON.parse(line.slice(6));
+        const lines = frame.split(/\r?\n/);
+        const name = lines.find((item) => item.startsWith('event: '));
+        const dataLines = lines.filter((item) => item.startsWith('data: ')).map((item) => item.slice(6));
+        if (!name || !dataLines.length) continue;
+        const data = JSON.parse(dataLines.join('\n'));
         if (name === 'event: done') return data;
-        if (name === 'event: error') throw new Error(data.message);
-        if (name === 'event: stage') setStage(data.stage);
+        if (name === 'event: error') {
+          const error = new Error(data.message || 'Не удалось получить ответ.');
+          if (data.code) error.code = data.code;
+          if (data.trace) error.trace = data.trace;
+          throw error;
+        }
+        if (name === 'event: stage') {
+          setStage?.(data.stage);
+          onEvent?.({ type: 'stage', stage: data.stage });
+        }
+        if (name === 'event: step' && data.step) {
+          onEvent?.({ type: 'step', step: data.step });
+        }
       }
       if (done) break;
     }
