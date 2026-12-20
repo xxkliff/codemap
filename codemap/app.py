@@ -2,6 +2,7 @@ import json
 import re
 import os
 import sqlite3
+import time
 from collections.abc import Callable, Iterator
 from contextlib import asynccontextmanager, contextmanager, suppress
 from dataclasses import dataclass, field
@@ -86,9 +87,37 @@ class AnswerSource(BaseModel):
     file_url: str
 
 
+class TraceItem(BaseModel):
+    path: str
+    start_line: int
+    end_line: int
+    file_url: str = ""
+    github_url: str = ""
+    from_index: bool = True
+
+
+class TraceStep(BaseModel):
+    id: str
+    label: str
+    status: Literal["running", "done", "skipped", "error"]
+    detail: str = ""
+    fallback: bool = False
+    from_index: bool = False
+    items: list[TraceItem] = Field(default_factory=list)
+    duration_ms: int | None = None
+
+
+class QuestionTrace(BaseModel):
+    status: Literal["ok", "no_matches", "unverified", "off_topic", "model_unavailable", "error"]
+    duration_ms: int = 0
+    steps: list[TraceStep] = Field(default_factory=list)
+
+
 class QuestionResponse(BaseModel):
     answer: str | None = None
     sources: list[AnswerSource] = Field(default_factory=list)
+    status: Literal["ok", "no_matches", "unverified", "off_topic"] | None = None
+    trace: QuestionTrace | None = None
 
 
 class HistoryItem(QuestionResponse):
@@ -442,38 +471,186 @@ def import_links(database, question, chunks):
     return links[:LINK_LIMIT]
 
 
-def question_steps(request: Request, question: QuestionRequest, database: Path) -> Iterator[str | QuestionResponse]:
+def plural_fragments(count: int) -> str:
+    mod10, mod100 = count % 10, count % 100
+    if mod10 == 1 and mod100 != 11:
+        word = "фрагмент"
+    elif 2 <= mod10 <= 4 and not 12 <= mod100 <= 14:
+        word = "фрагмента"
+    else:
+        word = "фрагментов"
+    return f"{count} {word}"
+
+
+def context_step_label(chunks: list[storage.SearchChunk]) -> str:
+    names = list(dict.fromkeys(chunk.path.rsplit("/", 1)[-1] for chunk in chunks))
+    if not names:
+        return "Контекст пуст"
+    if len(names) == 1:
+        return f"В контекст добавлен {names[0]}"
+    if len(names) <= 3:
+        return f"В контекст добавлены {', '.join(names)}"
+    return f"В контекст добавлены {', '.join(names[:3])} и ещё {len(names) - 3}"
+
+
+def trace_items_from_chunks(
+    request: Request, snapshot: SnapshotIdentity, chunks: list[storage.SearchChunk], *, from_index: bool = True,
+) -> list[TraceItem]:
+    ranges = [storage.SourceRange(chunk.path, chunk.start_line, chunk.end_line) for chunk in chunks]
+    return [
+        TraceItem(
+            path=source.path, start_line=source.start_line, end_line=source.end_line,
+            file_url=source.file_url, github_url=source.github_url, from_index=from_index,
+        )
+        for source in source_links(request, snapshot, ranges)
+    ]
+
+
+def hydrate_trace(request: Request, snapshot: SnapshotIdentity, raw_trace: str | None) -> QuestionTrace | None:
+    if not raw_trace:
+        return None
+    try:
+        trace = QuestionTrace.model_validate_json(raw_trace)
+    except ValidationError:
+        return None
+    for step in trace.steps:
+        if step.items:
+            ranges = [storage.SourceRange(item.path, item.start_line, item.end_line) for item in step.items]
+            links = source_links(request, snapshot, ranges)
+            step.items = [
+                item.model_copy(update={"file_url": link.file_url, "github_url": link.github_url})
+                for item, link in zip(step.items, links, strict=True)
+            ]
+    return trace
+
+
+def question_steps(
+    request: Request, question: QuestionRequest, database: Path, *, state: dict | None = None,
+) -> Iterator[tuple[str, object] | QuestionResponse]:
+    started = time.monotonic()
+    steps: list[TraceStep] = []
+    if state is not None:
+        state["started"] = started
+        state["steps"] = steps
+
+    def record(step: TraceStep) -> tuple[str, TraceStep]:
+        for index, existing in enumerate(steps):
+            if existing.id == step.id:
+                steps[index] = step
+                break
+        else:
+            steps.append(step)
+        return ("step", step)
+
     answer = None
     sources = []
+    status: Literal["ok", "no_matches", "unverified", "off_topic"] = "no_matches"
     with snapshot_errors():
-        yield "searching"
+        yield ("stage", "searching")
+        search_started = time.monotonic()
+        yield record(TraceStep(id="search", label="Поиск по коду", status="running"))
         detailed = qa.detailed_answers()
         dialogue = recent_dialogue(database, question) if detailed else []
-        chunks = search.retrieve(
+        retrieval = search.retrieve(
             database, question.repository, question.sha, search_text(question.question, dialogue),
             mode=question.retrieval_mode,
-        ).hits
+        )
+        chunks = retrieval.hits
+        planning = qa.planning_enabled()
+        search_elapsed = int((time.monotonic() - search_started) * 1000)
+        search_details = []
+        if retrieval.fallback:
+            search_details.append("поиск по словам (fallback)")
+        search_details.append("из индекса")
+        if not chunks and not planning:
+            search_details.append("модель не вызывалась")
+        search_label = (
+            f"Поиск по коду — найдено {plural_fragments(len(chunks))}"
+            if chunks else "Поиск по коду — совпадений не найдено"
+        )
+        yield record(TraceStep(
+            id="search", label=search_label, status="done", detail=" · ".join(search_details),
+            fallback=retrieval.fallback, from_index=True, duration_ms=search_elapsed,
+        ))
+
         off_topic = False
-        if qa.planning_enabled():
+        if planning:
+            plan_started = time.monotonic()
+            yield record(TraceStep(id="planning", label="Уточняю поиск по файлам", status="running"))
             planned = planned_chunks(database, question, chunks, dialogue)
             off_topic, chunks = planned is None, planned or []
+            plan_elapsed = int((time.monotonic() - plan_started) * 1000)
+            if off_topic:
+                yield record(TraceStep(
+                    id="planning", label="Вопрос вне темы репозитория", status="done",
+                    detail="генерация ответа не требуется", duration_ms=plan_elapsed,
+                ))
+            else:
+                plan_label = (
+                    f"Уточнён поиск — отобрано {plural_fragments(len(chunks))}"
+                    if chunks else "Уточнён поиск — совпадений не найдено"
+                )
+                yield record(TraceStep(
+                    id="planning", label=plan_label, status="done",
+                    detail="из индекса" if chunks else "модель не вызывалась",
+                    from_index=bool(chunks), duration_ms=plan_elapsed,
+                ))
+
         if chunks:
-            yield "generating"
+            items = trace_items_from_chunks(request, question, chunks, from_index=True)
+            yield record(TraceStep(
+                id="context", label=context_step_label(chunks), status="done",
+                detail=f"{plural_fragments(len(chunks))} из индекса", from_index=True, items=items,
+            ))
+            yield ("stage", "generating")
+            gen_started = time.monotonic()
+            yield record(TraceStep(id="generating", label="Готовлю ответ", status="running"))
             if detailed:
                 links = import_links(database, question, chunks)
                 result = qa.ask_ollama(question.question, chunks, history=dialogue, links=links)
             else:
                 result = qa.ask_ollama(question.question, chunks)
-            yield "verifying"
+            gen_elapsed = int((time.monotonic() - gen_started) * 1000)
+            yield record(TraceStep(id="generating", label="Ответ подготовлен", status="done", duration_ms=gen_elapsed))
+
+            yield ("stage", "verifying")
+            ver_started = time.monotonic()
+            yield record(TraceStep(id="verifying", label="Проверяю ссылки на строки", status="running"))
             off_topic = result is not None and result.off_topic
             if result is not None and not off_topic and result.answer and result.answer.strip():
                 sources = verified_sources(result.citations, {chunk.id: chunk for chunk in chunks}, repair=detailed)
                 if sources:
                     answer = qa.answer_text(result.answer, result.citations)
+            ver_elapsed = int((time.monotonic() - ver_started) * 1000)
+            if off_topic:
+                status = "off_topic"
+                yield record(TraceStep(
+                    id="verifying", label="Вопрос вне темы репозитория", status="done", duration_ms=ver_elapsed,
+                ))
+            elif answer and sources:
+                status = "ok"
+                yield record(TraceStep(
+                    id="verifying", label=f"Проверены ссылки на строки — {len(sources)}", status="done",
+                    duration_ms=ver_elapsed,
+                ))
+            else:
+                status = "unverified"
+                yield record(TraceStep(
+                    id="verifying", label="Ссылки на строки не подтверждены", status="done",
+                    detail="ответ не прошёл проверку источников", duration_ms=ver_elapsed,
+                ))
         if off_topic:
-            answer, sources = qa.OFF_TOPIC_ANSWER, []
-        storage.save_question(database, question.repository, question.sha, question.question, answer, sources)
-    yield QuestionResponse(answer=answer, sources=source_links(request, question, sources))
+            answer, sources, status = qa.OFF_TOPIC_ANSWER, [], "off_topic"
+        trace = QuestionTrace(
+            status=status, duration_ms=int((time.monotonic() - started) * 1000), steps=steps,
+        )
+        storage.save_question(
+            database, question.repository, question.sha, question.question, answer, sources,
+            trace=trace.model_dump_json(),
+        )
+    yield QuestionResponse(
+        answer=answer, sources=source_links(request, question, sources), status=status, trace=trace,
+    )
 
 
 def answer_question(request: Request, question: QuestionRequest, database: Path) -> QuestionResponse:
@@ -484,14 +661,29 @@ def question_stream(request: Request, question: QuestionRequest, database: Path)
     def event(kind: str, data: dict) -> str:
         return f"event: {kind}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
 
+    state: dict = {"started": time.monotonic(), "steps": []}
     try:
-        for step in question_steps(request, question, database):
-            if isinstance(step, QuestionResponse):
-                yield event("done", step.model_dump())
+        for item in question_steps(request, question, database, state=state):
+            if isinstance(item, QuestionResponse):
+                yield event("done", item.model_dump())
             else:
-                yield event("stage", {"stage": step})
+                kind, payload = item
+                if kind == "stage":
+                    yield event("stage", {"stage": payload})
+                elif kind == "step":
+                    yield event("step", {"step": payload.model_dump()})
     except HTTPException as error:
-        yield event("error", {"message": error.detail})
+        steps: list[TraceStep] = list(state["steps"])
+        for index, step in enumerate(steps):
+            if step.status == "running":
+                steps[index] = step.model_copy(update={"status": "error", "detail": str(error.detail)})
+        code = {503: "model_unavailable", 502: "invalid_response", 409: "stale"}.get(error.status_code, "error")
+        error_trace = QuestionTrace(
+            status="model_unavailable" if code == "model_unavailable" else "error",
+            duration_ms=int((time.monotonic() - state["started"]) * 1000),
+            steps=steps,
+        )
+        yield event("error", {"message": error.detail, "code": code, "trace": error_trace.model_dump()})
 
 
 def build_repository_map(database: Path, snapshot: SnapshotIdentity) -> list[storage.MapGroup]:
@@ -777,13 +969,16 @@ def create_app(database: Path = DEFAULT_DATABASE) -> FastAPI:
         response.headers["Cache-Control"] = "no-store"
         with snapshot_errors():
             entries = storage.question_history(database, snapshot.repository, snapshot.sha)
-        return [
-            HistoryItem(
+        items = []
+        for entry in entries:
+            trace = hydrate_trace(request, snapshot, entry.trace)
+            status = trace.status if trace and trace.status in {"ok", "no_matches", "unverified", "off_topic"} else None
+            items.append(HistoryItem(
                 id=entry.id, question=entry.question, answer=entry.answer,
                 sources=source_links(request, snapshot, entry.sources),
-            )
-            for entry in entries
-        ]
+                status=status, trace=trace,
+            ))
+        return items
 
     keyword_cache: dict[tuple, list[str]] = {}
 

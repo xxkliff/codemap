@@ -53,6 +53,7 @@ class HistoryEntry:
     question: str
     answer: str | None
     sources: list[SourceRange]
+    trace: str | None = None
 
 
 @dataclass(frozen=True)
@@ -139,7 +140,8 @@ def initialize(database: Path) -> None:
                 sha TEXT NOT NULL,
                 question TEXT NOT NULL,
                 answer TEXT,
-                sources TEXT NOT NULL
+                sources TEXT NOT NULL,
+                trace TEXT
             );
             CREATE INDEX IF NOT EXISTS history_by_snapshot ON question_history(repository, sha, id);
             CREATE TABLE IF NOT EXISTS file_insight (
@@ -166,6 +168,9 @@ def initialize(database: Path) -> None:
                 PRIMARY KEY (repository, sha)
             );
         """)
+        columns = {row[1] for row in connection.execute("PRAGMA table_info(question_history)")}
+        if "trace" not in columns:
+            connection.execute("ALTER TABLE question_history ADD COLUMN trace TEXT")
         version = connection.execute("SELECT version FROM source_chunk_format WHERE id = 1").fetchone()
         if version != (CHUNK_FORMAT,) or connection.execute("SELECT 1 FROM source_chunk LIMIT 1").fetchone() is None:
             connection.execute("DELETE FROM source_chunk")
@@ -190,14 +195,15 @@ def check_snapshot(database: Path, repository: str, sha: str) -> None:
 
 def save_question(
     database: Path, repository: str, sha: str, question: str, answer: str | None, sources: list[SourceRange],
+    trace: str | None = None,
 ) -> None:
     with closing(connect(database)) as connection, connection:
         connection.execute("BEGIN IMMEDIATE")
         require_snapshot(connection, repository, sha)
         connection.execute("""
-            INSERT INTO question_history (repository, sha, question, answer, sources)
-            VALUES (?, ?, ?, ?, ?)
-            """, (repository, sha, question, answer, SOURCE_RANGES.dump_json(sources).decode("utf-8")))
+            INSERT INTO question_history (repository, sha, question, answer, sources, trace)
+            VALUES (?, ?, ?, ?, ?, ?)
+            """, (repository, sha, question, answer, SOURCE_RANGES.dump_json(sources).decode("utf-8"), trace))
 
 
 def question_history(database: Path, repository: str, sha: str) -> list[HistoryEntry]:
@@ -205,9 +211,9 @@ def question_history(database: Path, repository: str, sha: str) -> list[HistoryE
         connection.execute("BEGIN")
         require_snapshot(connection, repository, sha)
         return [
-            HistoryEntry(id, question, answer, SOURCE_RANGES.validate_json(sources))
-            for id, question, answer, sources in connection.execute("""
-                SELECT id, question, answer, sources FROM question_history
+            HistoryEntry(id, question, answer, SOURCE_RANGES.validate_json(sources), trace)
+            for id, question, answer, sources, trace in connection.execute("""
+                SELECT id, question, answer, sources, trace FROM question_history
                 WHERE repository = ? AND sha = ? ORDER BY id
                 """, (repository, sha))
         ]
