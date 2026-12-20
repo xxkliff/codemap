@@ -6,6 +6,7 @@ import { shortUnavailableReason } from './llm.js';
 import { useModel } from './model-switch.jsx';
 import { AssistantPanel } from './panel.jsx';
 import { AppShell, StatusBar } from './shell.jsx';
+import { currentGraphTheme } from './theme.jsx';
 import { Workbench } from './workbench.jsx';
 import { loadHistory, rememberRepository } from './history.js';
 import { ASK_EVENT } from './ask.js';
@@ -29,7 +30,7 @@ function App({ initial }) {
   const [narrow, setNarrow] = useState(narrowViewport.matches);
   const [panelOpen, setPanelOpen] = useState(!narrowViewport.matches);
   const [treeOpen, setTreeOpen] = useState(true);
-  const [graphTheme, setGraphTheme] = useState('zed');
+  const [graphTheme, setGraphTheme] = useState(currentGraphTheme);
   const [graphStats, setGraphStats] = useState(null);
   const [graphSelectedPath, setGraphSelectedPath] = useState('');
   const [graphRoles, setGraphRoles] = useState(null);

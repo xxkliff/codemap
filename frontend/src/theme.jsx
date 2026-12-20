@@ -22,6 +22,29 @@ function applyTheme(id) {
   document.querySelector('meta[name="color-scheme"]')?.setAttribute('content', scheme);
 }
 
+export function currentGraphTheme() {
+  const fromRoot = document.documentElement.dataset.graphTheme;
+  if (fromRoot === 'zed' || fromRoot === '70d3ef8') return fromRoot;
+  let saved = document.cookie.match(/(?:^|; )codemap-graph-theme=(zed|70d3ef8)/)?.[1] ?? null;
+  try {
+    saved ??= localStorage.getItem('codemap-graph-theme');
+  } catch {
+    // Keep default when storage is unavailable.
+  }
+  return saved === '70d3ef8' ? '70d3ef8' : 'zed';
+}
+
+export function rememberGraphTheme(value) {
+  const normalized = value === '70d3ef8' ? '70d3ef8' : 'zed';
+  document.documentElement.dataset.graphTheme = normalized;
+  document.cookie = `codemap-graph-theme=${normalized}; path=/; max-age=31536000; samesite=lax`;
+  try {
+    localStorage.setItem('codemap-graph-theme', normalized);
+  } catch {
+    // The cookie still keeps the choice.
+  }
+}
+
 // Written twice: a cookie is shared by all ports of one address, so the choice survives the launcher taking another port.
 function rememberTheme(id) {
   document.cookie = `codemap-theme=${id}; path=/; max-age=31536000; samesite=lax`;
@@ -67,7 +90,10 @@ export function ThemeToggle({ graphDemo = false, graphTheme = 'zed', onGraphThem
     applyTheme(id);
     rememberTheme(id);
     setTheme(id);
-    if (graphDemo && nextGraphTheme) onGraphTheme?.(nextGraphTheme);
+    if (graphDemo && nextGraphTheme) {
+      rememberGraphTheme(nextGraphTheme);
+      onGraphTheme?.(nextGraphTheme);
+    }
     close();
   }
 
