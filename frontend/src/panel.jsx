@@ -143,7 +143,7 @@ function Questions({ snapshot, urls, active, openSource, selected, graphDemo = f
       setLiveTurn(null);
       setEntries((previous) => [
         ...(previous ?? []),
-        { ...data, question: value, defaultExpanded: userExpandedRef.current },
+        { ...data, question: value, defaultExpanded: userExpandedRef.current, fresh: true },
       ]);
       setQuestion('');
     } catch (err) {
@@ -161,6 +161,7 @@ function Questions({ snapshot, urls, active, openSource, selected, graphDemo = f
               trace: err.trace ?? null,
               errorMessage: err.message,
               defaultExpanded: userExpandedRef.current,
+              fresh: true,
             },
           ]);
         } else {

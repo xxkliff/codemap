@@ -514,7 +514,7 @@ export function pluralFiles(count) {
 
 function Entry({
   title, text, sources, openSource, selected,
-  status = null, trace = null, errorMessage = '', defaultExpanded = false,
+  status = null, trace = null, errorMessage = '', defaultExpanded = false, fresh = false,
   onRetry = null, onOpenModelSettings = null,
 }) {
   const [sourcesOpen, setSourcesOpen] = useState(false);
@@ -531,7 +531,7 @@ function Entry({
   const hasTrace = Boolean(trace?.steps?.length);
 
   return (
-    <article className="question-entry">
+    <article className={`question-entry${fresh ? ' is-fresh' : ''}`}>
       <div className="question-user-row">
         <div className="question-user-bubble">{title}</div>
       </div>
@@ -586,10 +586,10 @@ function Entry({
 }
 
 export function HistoryEntries({ entries, openSource, selected, onRetry = null, onOpenModelSettings = null }) {
-  return entries.map(({ id, question, answer, sources, status, trace, errorMessage, defaultExpanded }, index) => (
+  return entries.map(({ id, question, answer, sources, status, trace, errorMessage, defaultExpanded, fresh }, index) => (
     <Entry key={id ?? `new-${index}`} title={question} text={answer} sources={sources ?? []}
       status={status ?? null} trace={trace ?? null} errorMessage={errorMessage ?? ''}
-      defaultExpanded={Boolean(defaultExpanded)} openSource={openSource} selected={selected}
+      defaultExpanded={Boolean(defaultExpanded)} fresh={Boolean(fresh)} openSource={openSource} selected={selected}
       onRetry={onRetry} onOpenModelSettings={onOpenModelSettings} />
   ));
 }

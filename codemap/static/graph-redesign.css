@@ -3270,7 +3270,12 @@
   tab-size: 4;
 }
 
+.workspace .source-contents {
+  isolation: isolate;
+}
+
 .workspace .source-gutter {
+  z-index: 2;
   min-width: 3.5rem;
   padding-inline: 12px;
   color: var(--gutter-ink);
@@ -3280,16 +3285,32 @@
   font-variant-numeric: tabular-nums;
 }
 
+.workspace .source-contents:has(.source-range) .source-gutter {
+  background-image: linear-gradient(
+    transparent var(--range-top),
+    var(--cite-gutter-bg) var(--range-top) var(--range-end),
+    transparent var(--range-end)
+  );
+}
+
 .workspace .source-code {
+  position: relative;
+  z-index: 1;
   color: var(--text-primary);
+  background: transparent;
+}
+
+.workspace .source-contents:has(.source-range) .source-code {
+  background-image: none;
 }
 
 .workspace .source-code > code {
   display: block;
-  line-height: var(--code-leading, 22px);
+  line-height: var(--code-leading, 21px);
 }
 
 .workspace .source-range {
+  z-index: 0;
   background: var(--cite-line-bg);
   border-block: 1px solid var(--cite-line-border);
   border-inline-start: 2px solid var(--cite-rail);
@@ -3297,7 +3318,7 @@
 
 .workspace .source-gutter-active {
   color: var(--cite-gutter-ink);
-  background: var(--cite-gutter-bg);
+  background: transparent;
   font-weight: 500;
 }
 
@@ -3866,6 +3887,21 @@
 @keyframes activity-dot-pulse {
   0%, 100% { opacity: 0.45; transform: scale(0.92); }
   50% { opacity: 1; transform: scale(1.08); }
+}
+
+@keyframes answer-reveal {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.workspace .question-entry.is-fresh .question-answer,
+.workspace .question-entry.is-fresh .question-empty-inline,
+.workspace .question-entry.is-fresh .question-state {
+  animation: answer-reveal 260ms var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1)) both;
+}
+
+.workspace .question-entry.is-fresh .question-footer {
+  animation: answer-reveal 240ms var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1)) 70ms both;
 }
 
 .workspace .question-entry {
@@ -4776,7 +4812,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .workspace :is(.command, .tree-row, .copy-sha, .theme-toggle, .composer-picker, .popover-item, .questions-suggestion, .switch-chevron, .popover-setup-chevron, .ui-tooltip, .ui-menu, .ui-menu-item, .ui-select-chevron, .map-section-chevron, .map-row-gh, .activity-toggle, .activity-chevron, .activity-collapse, .activity-item-link, .activity-step-dot, .question-meta-toggle, .question-meta-chevron, .question-drawer, .inline-cite, .answer-code-copy, .answer-code-expand) {
+  .workspace :is(.command, .tree-row, .copy-sha, .theme-toggle, .composer-picker, .popover-item, .questions-suggestion, .switch-chevron, .popover-setup-chevron, .ui-tooltip, .ui-menu, .ui-menu-item, .ui-select-chevron, .map-section-chevron, .map-row-gh, .activity-toggle, .activity-chevron, .activity-collapse, .activity-item-link, .activity-step-dot, .question-meta-toggle, .question-meta-chevron, .question-drawer, .inline-cite, .answer-code-copy, .answer-code-expand, .question-entry.is-fresh .question-answer, .question-entry.is-fresh .question-empty-inline, .question-entry.is-fresh .question-state, .question-entry.is-fresh .question-footer) {
     transition: none;
     animation: none;
   }
