@@ -95,16 +95,19 @@ function FileView({ active, selected, paths, snapshot, index, openFile, showTree
       </button>
       <div className="file-location" title={selected.path}><Icon name="file" /><h2 id="file-title"><code>{selected.path}</code></h2></div>
       {start && !preview && (
-        <button className="command file-range-badge" type="button" onClick={scrollToRange}
-          title="Показать выделенный фрагмент"
-          aria-label={`Выделены строки ${start === end ? start : `${start}–${end}`}. Нажмите, чтобы прокрутить к фрагменту`}>
-          <span className="file-range-dot" aria-hidden="true" />
-          <span>{rangeLabel}</span>
-        </button>
+        <Tooltip content="Показать выделенный фрагмент" side="bottom">
+          <button className="command file-range-badge" type="button" onClick={scrollToRange}
+            aria-label={`Выделены строки ${start === end ? start : `${start}–${end}`}. Нажмите, чтобы прокрутить к фрагменту`}>
+            <span className="file-range-dot" aria-hidden="true" />
+            <span>{rangeLabel}</span>
+          </button>
+        </Tooltip>
       )}
-      <a className="command github-link" href={selected.github_url} target="_blank" rel="noopener noreferrer" aria-label="Открыть на GitHub">
-        <span className="github-label">GitHub</span><Icon name="external" />
-      </a>
+      <Tooltip content="Открыть на GitHub" side="bottom">
+        <a className="command github-link" href={selected.github_url} target="_blank" rel="noopener noreferrer" aria-label="Открыть на GitHub">
+          <span className="github-label">GitHub</span><Icon name="external" />
+        </a>
+      </Tooltip>
       {markdown && <div className="markdown-modes" role="group" aria-label="Режим Markdown">
         <button className="command" type="button" aria-pressed={preview}
           onClick={() => setFormat({ file: selected, preview: true })}>Просмотр</button>

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { requestJson, withQuery } from './api.js';
+import { SelectMenu, Tooltip } from './ui.jsx';
 import { highlightPython } from '../../codemap/static/edge-code.mjs';
 
 const KINDS = { entry: 'запуск', function: 'функция', class: 'класс', method: 'метод' };
@@ -82,7 +83,9 @@ function Step({ step, open, toggle, children, ...rest }) {
           <span className="flow-kind">{KINDS[step.kind] ?? step.kind}</span>
           {step.repeated && <span className="flow-again">уже был выше</span>}
         </span>
-        <span className="flow-where" title={`${step.path}, строки ${step.start}–${step.end}`}>{baseName(step.path)}:{step.start}–{step.end}</span>
+        <Tooltip content={`${step.path}, строки ${step.start}–${step.end}`} side="left">
+          <span className="flow-where">{baseName(step.path)}:{step.start}–{step.end}</span>
+        </Tooltip>
         <span className="flow-chevron" aria-hidden="true">{open ? '▾' : '▸'}</span>
         {step.doc && <span className="flow-doc">{step.doc}</span>}
       </button>
@@ -138,10 +141,20 @@ export function ExecutionFlow({ active, snapshot, urls, openFile }) {
             : 'Показываем, какие функции вызываются, начиная с точки входа.'}
         </p>
       </div>
-      {entries.length > 1 && <label className="flow-entry-pick">Откуда начать
-        <select id="flow-entry" value={data.entry} onChange={(event) => setEntry(event.target.value)}>
-          {entries.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
-        </select></label>}
+      {entries.length > 1 && (
+        <div className="flow-entry-pick">
+          <label htmlFor="flow-entry">Откуда начать</label>
+          <SelectMenu
+            id="flow-entry"
+            value={data.entry}
+            options={entries.map((item) => ({ value: item.id, label: item.label }))}
+            onChange={setEntry}
+            ariaLabel="Точка входа"
+            minWidth={240}
+            align="end"
+          />
+        </div>
+      )}
     </header>
     <div className="flow-layout">
       <div className="flow-body">
