@@ -12,7 +12,7 @@ export function folderLabel(folder) {
 export const clonePositions = (positions) => new Map([...positions].map(([id, { x, y }]) => [id, { x, y }]));
 export const positionOf = (positions, id) => {
   const { x, y } = positions.get(id);
-  return { x, y };
+  return { x: Math.round(x), y: Math.round(y) };
 };
 
 export function badgeImage(number, fill, ink, size = 22) {
@@ -36,7 +36,7 @@ const clipText = (text, maxChars) => (text.length > maxChars ? `${text.slice(0, 
 // Minimal node-based editor card overlay: left category dot, monospace filename, UI subtitle, and quiet integrated index.
 // Renders at `pixelScale` (dpr * zoom, clamped 1..4) so Chromium rasterizes crisp physical pixels instead of stretching a 1x bitmap.
 export function nodeCardImage({ width, height, filename, subtitle, roleColor, ink, muted, number = 0, fontMono, fontSans, pixelScale = 1, showSubtitle = true }) {
-  const scale = Math.max(1, Math.min(4, Number(pixelScale) || 1));
+  const scale = Math.max(0.5, Math.min(4, Number(pixelScale) || 1));
   const rasterW = Math.max(1, Math.round(width * scale));
   const rasterH = Math.max(1, Math.round(height * scale));
   const numText = number ? String(number) : '';

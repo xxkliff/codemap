@@ -744,7 +744,8 @@ export function renderImportGraph(view, { nodes, edges, insight_url: insightUrl,
           classes: `role-${roleOf(path)}`,
           data: {
             id: path, url: file_url, label: nodeLabel(path),
-            width: 192 + importance * 32, height: 56 + importance * 8,
+            width: 192 + Math.round(importance * 16) * 2,
+            height: 56 + Math.round(importance * 4) * 2,
             cardFace: '',
           },
           position: positionOf(layerPositions, path),
@@ -764,9 +765,10 @@ export function renderImportGraph(view, { nodes, edges, insight_url: insightUrl,
   graph.batch(() => graph.nodes().forEach((node) => node.style('height', node.data('height'))));
   let renderedScale = 1;
   let zoomRefreshTimer = 0;
+  let panSnapTimer = 0;
   const quantizeScale = (zoomLevel = graph.zoom()) => {
-    const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
-    return Math.round(Math.max(1, Math.min(4, dpr * zoomLevel)) * 20) / 20;
+    const dpr = Math.min(window.devicePixelRatio || 1, 3);
+    return Math.round(Math.max(0.5, Math.min(4, dpr * zoomLevel)) * 50) / 50;
   };
   const snapPan = () => {
     const dpr = Math.max(1, window.devicePixelRatio || 1);
@@ -776,6 +778,13 @@ export function renderImportGraph(view, { nodes, edges, insight_url: insightUrl,
     if (Math.abs(sx - pan.x) > 0.001 || Math.abs(sy - pan.y) > 0.001) {
       graph.pan({ x: sx, y: sy });
     }
+  };
+  const schedulePanSnap = () => {
+    if (panSnapTimer) clearTimeout(panSnapTimer);
+    panSnapTimer = setTimeout(() => {
+      panSnapTimer = 0;
+      snapPan();
+    }, 90);
   };
   const recolor = () => { graph.style(graphStyle(canvas)).update(); decorate(); };
   const themeObserver = new MutationObserver(recolor);
@@ -793,7 +802,9 @@ export function renderImportGraph(view, { nodes, edges, insight_url: insightUrl,
       if (uri.startsWith('data:image/svg+xml') && !keepUris.has(uri)) delete cache[uri];
     }
   };
-  // Labels, integrated reading index and role dot are rendered as crisp HiDPI SVG overlays inside each node.
+  const useDomFaces = nodes.length <= 120;
+  // Labels, integrated reading index and role dot: native DOM overlay for <=120 nodes (zero Canvas2D blur at any zoom/DPR),
+  // falling back to HiDPI SVG overlay for very large graphs.
   const decorate = (targetScale = quantizeScale()) => {
     renderedScale = targetScale;
     const tokens = getComputedStyle(canvas);
@@ -807,29 +818,42 @@ export function renderImportGraph(view, { nodes, edges, insight_url: insightUrl,
       const id = node.id();
       const role = roleOf(id);
       const number = showNumbers ? (numbers.get(id) ?? 0) : 0;
-      const cardFace = nodeCardImage({
-        width: node.data('width'),
-        height: node.data('height'),
-        filename: base(id),
-        subtitle: names.get(id) ?? ROLES[role].short,
-        roleColor: token(`--role-${role}`, token('--accent', '#6ea8ff')),
-        ink,
-        muted,
-        number,
-        fontMono,
-        fontSans,
-        pixelScale: renderedScale,
-        showSubtitle: showDescriptions,
-      });
-      keepUris.add(cardFace);
       node.data('label', nodeLabel(id));
-      node.data('cardFace', cardFace);
-      node.addClass('has-card');
-      node.removeClass('has-badge');
+      node.data('faceMeta', {
+        filename: base(id),
+        subtitle: showDescriptions ? (names.get(id) ?? ROLES[role].short) : '',
+        role,
+        number,
+      });
+      if (useDomFaces) {
+        node.data('cardFace', '');
+        node.removeClass('has-card');
+        node.removeClass('has-badge');
+      } else {
+        const cardFace = nodeCardImage({
+          width: node.data('width'),
+          height: node.data('height'),
+          filename: base(id),
+          subtitle: names.get(id) ?? ROLES[role].short,
+          roleColor: token(`--role-${role}`, token('--accent', '#6ea8ff')),
+          ink,
+          muted,
+          number,
+          fontMono,
+          fontSans,
+          pixelScale: renderedScale,
+          showSubtitle: showDescriptions,
+        });
+        keepUris.add(cardFace);
+        node.data('cardFace', cardFace);
+        node.addClass('has-card');
+        node.removeClass('has-badge');
+      }
     }));
     pruneCardCache(keepUris);
     fileNodes().updateStyle();
     drawCards();
+    placeFileFaces();
     graph.forceRender();
   };
   const refreshCardResolution = (immediate = false) => {
@@ -839,7 +863,7 @@ export function renderImportGraph(view, { nodes, edges, insight_url: insightUrl,
     }
     const run = () => {
       const next = quantizeScale();
-      if (Math.abs(next - renderedScale) >= 0.04) decorate(next);
+      if (Math.abs(next - renderedScale) >= 0.015) decorate(next);
       snapPan();
     };
     if (immediate) run();
@@ -1322,11 +1346,70 @@ export function renderImportGraph(view, { nodes, edges, insight_url: insightUrl,
   view.append(cardLayer);
   const cardViews = new Map();
 
+  const fileFaceLayer = element('div', 'graph-file-faces');
+  fileFaceLayer.setAttribute('aria-hidden', 'true');
+  view.append(fileFaceLayer);
+  const fileFaceViews = new Map();
+
   function coverCanvas(layer) {
     const area = canvas.parentElement.getBoundingClientRect(); // the frame: the canvas is wider than it while a splitter is dragged
     const origin = view.getBoundingClientRect();
     Object.assign(layer.style, { left: `${area.left - origin.left}px`, top: `${area.top - origin.top}px`, width: `${area.width}px`, height: `${area.height}px` });
   }
+
+  function placeFileFaces() {
+    if (!useDomFaces) return;
+    const visibleNodes = fileNodes().filter((node) => node.visible());
+    const shown = new Set(visibleNodes.map((node) => node.id()));
+    for (const [id, el] of fileFaceViews) {
+      if (!shown.has(id)) { el.remove(); fileFaceViews.delete(id); }
+    }
+    if (!shown.size || !visible()) return;
+    coverCanvas(fileFaceLayer);
+    const zoomLevel = graph.zoom();
+    const isOneToOne = Math.abs(zoomLevel - 1) < 0.002;
+    visibleNodes.forEach((node) => {
+      const id = node.id();
+      const meta = node.data('faceMeta');
+      if (!meta) return;
+      let face = fileFaceViews.get(id);
+      if (!face) {
+        face = element('div', 'graph-node-face');
+        const head = element('div', 'graph-node-face-head');
+        const dot = element('i', 'graph-node-face-dot');
+        const name = element('span', 'graph-node-face-name');
+        const num = element('span', 'graph-node-face-num');
+        head.append(dot, name, num);
+        const sub = element('div', 'graph-node-face-sub');
+        face.append(head, sub);
+        face._refs = { dot, name, num, sub };
+        fileFaceViews.set(id, face);
+        fileFaceLayer.append(face);
+      }
+      const key = `${meta.role}|${meta.filename}|${meta.subtitle}|${meta.number}`;
+      if (face._key !== key) {
+        face._key = key;
+        face._refs.dot.style.background = `var(--role-${meta.role}, var(--accent))`;
+        face._refs.name.textContent = meta.filename;
+        face._refs.num.textContent = meta.number ? String(meta.number) : '';
+        face._refs.num.hidden = !meta.number;
+        face._refs.sub.textContent = meta.subtitle;
+        face._refs.sub.hidden = !meta.subtitle;
+      }
+      const w = node.data('width');
+      const h = node.data('height');
+      const at = node.renderedPosition();
+      const left = at.x - (w * zoomLevel) / 2;
+      const top = at.y - (h * zoomLevel) / 2;
+      face.style.width = `${w}px`;
+      face.style.height = `${h}px`;
+      face.style.transform = isOneToOne
+        ? `translate(${Math.round(left)}px, ${Math.round(top)}px)`
+        : `translate(${left}px, ${top}px) scale(${zoomLevel})`;
+      face.classList.toggle('is-muted', node.hasClass('is-muted') || node.hasClass('is-faint'));
+    });
+  }
+  graph.on('render', placeFileFaces);
 
   function placeCards() {
     const nodes = activeMode === 'free' ? graph.nodes('.block') : graph.collection();
@@ -1528,6 +1611,7 @@ export function renderImportGraph(view, { nodes, edges, insight_url: insightUrl,
   graph.on('dragfreeon', 'node', (event) => {
     if (reroute) { cancelAnimationFrame(reroute); reroute = 0; }
     const node = event.target;
+    node.position({ x: Math.round(node.position('x')), y: Math.round(node.position('y')) });
     if (activeMode === 'scheme') { routeScheme(); rememberScheme(); }
     else if (grabbedAt) {
       const moved = { x: node.position('x') - grabbedAt.x, y: node.position('y') - grabbedAt.y };
@@ -1769,32 +1853,54 @@ export function renderImportGraph(view, { nodes, edges, insight_url: insightUrl,
   if (!savedOverview) loadOverview();
 
   let fitted = false;
+  let wasHidden = false;
   const observer = new ResizeObserver(([entry]) => {
     const { width, height } = entry.contentRect;
-    if (!width || !height) return;
+    if (!width || !height) {
+      wasHidden = true;
+      return;
+    }
     if (!fitted) {
       fitted = true;
+      wasHidden = false;
       if (selectedPath) centerSelection();
       else fit();
+      snapPan();
+      decorate(quantizeScale());
     } else {
       graph.resize();
-      refreshCardResolution(false);
+      snapPan();
+      if (wasHidden) {
+        wasHidden = false;
+        decorate(quantizeScale());
+      } else {
+        refreshCardResolution(true);
+      }
       graph.forceRender();
     }
   });
   observer.observe(canvas);
-  const frameObserver = new ResizeObserver(() => { placeCards(); placeFolds(); });
+  graph.on('pan', schedulePanSnap);
+  document.fonts?.ready?.then(() => {
+    if (!signal.aborted && fitted) {
+      snapPan();
+      decorate(quantizeScale());
+    }
+  });
+  const frameObserver = new ResizeObserver(() => { placeCards(); placeFileFaces(); placeFolds(); });
   frameObserver.observe(canvas.parentElement);
   emitState();
 
   const destroy = () => {
     if (zoomRefreshTimer) clearTimeout(zoomRefreshTimer);
+    if (panSnapTimer) clearTimeout(panSnapTimer);
     splitter.destroy();
     view.style.removeProperty('--details-height');
     details.panel.remove();
     key?.remove();
     folds.remove();
     cardLayer.remove();
+    fileFaceLayer.remove();
     listeners.abort();
     observer.disconnect();
     frameObserver.disconnect();
