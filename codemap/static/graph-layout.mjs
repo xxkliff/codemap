@@ -24,6 +24,40 @@ export function badgeImage(number, fill, ink, size = 22) {
   return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
 }
 
+const escapeXml = (value) => String(value)
+  .replaceAll('&', '&amp;')
+  .replaceAll('<', '&lt;')
+  .replaceAll('>', '&gt;')
+  .replaceAll('"', '&quot;')
+  .replaceAll("'", '&apos;');
+
+const clipText = (text, maxChars) => (text.length > maxChars ? `${text.slice(0, maxChars - 1).trimEnd()}…` : text);
+
+// Minimal node-based editor card overlay: left category dot, monospace filename, UI subtitle, and quiet integrated index.
+// Renders at `pixelScale` (dpr * zoom, clamped 1..4) so Chromium rasterizes crisp physical pixels instead of stretching a 1x bitmap.
+export function nodeCardImage({ width, height, filename, subtitle, roleColor, ink, muted, number = 0, fontMono, fontSans, pixelScale = 1, showSubtitle = true }) {
+  const scale = Math.max(1, Math.min(4, Number(pixelScale) || 1));
+  const rasterW = Math.max(1, Math.round(width * scale));
+  const rasterH = Math.max(1, Math.round(height * scale));
+  const numText = number ? String(number) : '';
+  const hasNum = numText.length > 0;
+  const maxNameChars = Math.max(9, Math.floor((width - (hasNum ? 56 : 36)) / 8.2));
+  const maxSubChars = Math.max(11, Math.floor((width - 36) / 6.7));
+  const safeFile = escapeXml(clipText(filename, maxNameChars));
+  const safeSub = showSubtitle ? escapeXml(clipText(subtitle, maxSubChars)) : '';
+  const midY = Math.round(height / 2);
+  const titleY = showSubtitle ? midY - 4 : midY + 5;
+  const subY = midY + 16;
+  const dotY = titleY - 4.5;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${rasterW}" height="${rasterH}" viewBox="0 0 ${width} ${height}">`
+    + `<circle cx="15" cy="${dotY}" r="4" fill="${escapeXml(roleColor)}"/>`
+    + `<text x="26" y="${titleY}" font-family="${escapeXml(fontMono)}" font-size="14" font-weight="500" fill="${escapeXml(ink)}">${safeFile}</text>`
+    + (hasNum ? `<text x="${width - 12}" y="${titleY}" text-anchor="end" font-family="${escapeXml(fontMono)}" font-size="12" font-weight="400" fill="${escapeXml(muted)}" opacity="0.78">${escapeXml(numText)}</text>` : '')
+    + (showSubtitle ? `<text x="26" y="${subY}" font-family="${escapeXml(fontSans)}" font-size="12.5" font-weight="400" fill="${escapeXml(muted)}">${safeSub}</text>` : '')
+    + '</svg>';
+  return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
+}
+
 // Distance from a point to a broken line: arrows with right angles are not straight, so a click is measured against every piece.
 export function distanceToPolyline(point, points) {
   let best = Infinity;

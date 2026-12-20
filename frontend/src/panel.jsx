@@ -2,6 +2,9 @@ import { Icon } from './icons.jsx';
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { requestJson, streamAnswer, tabArrow, withQuery } from './api.js';
 import { ASK_EVENT } from './ask.js';
+import { formatModelName, shortUnavailableReason } from './llm.js';
+import { FrostComposer } from './frost-composer.jsx';
+import { SelectMenu, Tooltip } from './ui.jsx';
 import { getPlace, subscribePlace } from '../../codemap/static/inspector-place.mjs';
 import { GuideResults, HistoryEntries, MapEntries, SearchResults } from './discovery.jsx';
 
@@ -40,7 +43,13 @@ function WikiEntries({ entries }) {
   ));
 }
 
-function Questions({ snapshot, urls, active, openSource }) {
+const STARTER_PROMPTS = [
+  'Как устроена архитектура проекта?',
+  'С какого файла лучше начать чтение?',
+  'Где проверяются входные данные и ошибки?',
+];
+
+function Questions({ snapshot, urls, active, openSource, selected, graphDemo = false, llm = null }) {
   const [entries, setEntries] = useState(null);
   const [question, setQuestion] = useState('');
   const [loadError, setLoadError] = useState('');
@@ -50,9 +59,13 @@ function Questions({ snapshot, urls, active, openSource }) {
   const [pending, setPending] = useState(false);
   const [wiki, setWiki] = useState([]);
   const [wikiPending, setWikiPending] = useState(false);
+  const [modelMenuOpen, setModelMenuOpen] = useState(false);
+  const [modeMenuOpen, setModeMenuOpen] = useState(false);
   const body = useRef(null);
   const input = useRef(null);
   const send = useRef(null);
+  const modelMenuRef = useRef(null);
+  const modeMenuRef = useRef(null);
   const scrollRequested = useRef(false);
   const request = useRef(null);
 
@@ -129,32 +142,274 @@ function Questions({ snapshot, urls, active, openSource }) {
     if (wiki.length && body.current?.clientHeight) body.current.scrollTop = body.current.scrollHeight;
   }, [wiki]);
 
+  useLayoutEffect(() => {
+    if (!graphDemo || !input.current) return;
+    input.current.style.height = 'auto';
+    input.current.style.height = `${Math.min(input.current.scrollHeight, 132)}px`;
+  }, [question, graphDemo, active]);
+
+  useEffect(() => {
+    if (!modelMenuOpen && !modeMenuOpen) return;
+    const outside = (event) => {
+      if (modelMenuOpen && !modelMenuRef.current?.contains(event.target)) {
+        setModelMenuOpen(false);
+      }
+      if (modeMenuOpen && !modeMenuRef.current?.contains(event.target)) {
+        setModeMenuOpen(false);
+      }
+    };
+    document.addEventListener('pointerdown', outside);
+    return () => document.removeEventListener('pointerdown', outside);
+  }, [modelMenuOpen, modeMenuOpen]);
+
+  const showClaudeEmpty = graphDemo && !loading && !loadError && entries?.length === 0 && !wiki.length;
+  const llmStatus = llm?.status ?? null;
+  const activeProvider = llmStatus?.providers.find((item) => item.id === llmStatus.active) ?? null;
+  const activeFormatted = activeProvider ? formatModelName(activeProvider.model) : null;
+  const cloudProviders = llmStatus?.providers.filter((item) => item.id === 'cloud') ?? [];
+  const localProviders = llmStatus?.providers.filter((item) => item.id === 'local') ?? [];
+  const subscriptions = llmStatus?.providers.filter((item) => item.kind === 'subscription') ?? [];
+  const thorough = llm?.thoroughPending ?? Boolean(llmStatus?.thorough);
+
+  function toggleModelMenu() {
+    const next = !modelMenuOpen;
+    setModeMenuOpen(false);
+    setModelMenuOpen(next);
+    if (next) llm?.refresh();
+  }
+
+  function toggleModeMenu() {
+    setModelMenuOpen(false);
+    setModeMenuOpen(!modeMenuOpen);
+  }
+
+  async function selectProvider(id) {
+    if (!llm || llm.busy) return;
+    if (llmStatus?.active !== id && !await llm.change('PUT', { provider: id })) return;
+    setModelMenuOpen(false);
+  }
+
+  async function selectMode(nextThorough) {
+    if (!llm || llm.busy) return;
+    if (thorough !== nextThorough && !await llm.change('PUT', { thorough: nextThorough })) return;
+    setModeMenuOpen(false);
+  }
+
+  function openModelSettings() {
+    const button = document.getElementById('workspace-model-settings');
+    if (!button) return;
+    setModelMenuOpen(false);
+    button.focus();
+    if (button.getAttribute('aria-expanded') === 'false') button.click();
+  }
+
+  function useStarter(prompt) {
+    setQuestion(prompt);
+    setError('');
+    requestAnimationFrame(() => input.current?.focus({ preventScroll: true }));
+  }
+
+  function handleComposerKeyDown(event) {
+    if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+      event.preventDefault();
+      event.currentTarget.form?.requestSubmit();
+    }
+  }
+
+  function renderProviderItem(item) {
+    const formatted = formatModelName(item.model);
+    const isActive = llmStatus?.active === item.id;
+    const reason = shortUnavailableReason(item);
+    return (
+      <button key={item.id} type="button" role="menuitemradio" aria-checked={isActive}
+        className="popover-item" disabled={llm?.busy}
+        title={item.detail}
+        onClick={() => selectProvider(item.id)}>
+        <Icon name={item.id === 'cloud' ? 'cloud' : 'diamond'} className="popover-item-icon" strokeWidth={1.5} />
+        <span className="popover-item-body">
+          <span className="popover-item-title">
+            <span>{item.model ? formatted.full : item.title}</span>
+            <i className="model-dot" data-ready={String(item.ready)} aria-hidden="true" />
+          </span>
+          {!item.ready && <span className="popover-item-warn">{reason}</span>}
+        </span>
+        {isActive && <Icon name="check" className="popover-check" strokeWidth={1.6} />}
+      </button>
+    );
+  }
+
   return <div id="questions-content" className="question-tab-panel" role="tabpanel" aria-labelledby="questions-tab" hidden={!active}>
     <div ref={body} className="question-body" role="region" aria-label="История вопросов" tabIndex={0}>
-      <p className="loading history-status" role="status">{loading ? 'Загружаем историю…' : entries?.length === 0 && !wiki.length ? 'В этом снимке пока нет вопросов' : ''}</p>
+      {(!graphDemo || loading) && (
+        <p className="loading history-status" role="status">{loading
+          ? 'Загружаем историю…'
+          : entries?.length === 0 && !wiki.length
+            ? 'В этом снимке пока нет вопросов'
+            : ''}</p>
+      )}
+      {showClaudeEmpty && (
+        <div className="questions-empty">
+          <p className="questions-empty-title">Что хотите узнать о репозитории?</p>
+          <p className="questions-empty-hint">Ответ строится по коду со ссылками на строки.</p>
+          <div className="questions-suggestions" role="group" aria-label="Примеры вопросов">
+            {STARTER_PROMPTS.map((prompt) => (
+              <button key={prompt} className="questions-suggestion" type="button" onClick={() => useStarter(prompt)}>
+                <Icon name="arrowRight" className="suggestion-arrow" strokeWidth={1.5} />
+                <span>{prompt}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
       {loadError && <><p className="error" role="alert">{loadError}</p>
         <button className="command" type="button" onClick={loadHistory} disabled={pending}>Повторить</button></>}
-      <div className="question-entries"><HistoryEntries entries={entries ?? []} openSource={openSource} /><WikiEntries entries={wiki} /></div>
+      <div className="question-entries"><HistoryEntries entries={entries ?? []} openSource={openSource} selected={selected} /><WikiEntries entries={wiki} /></div>
     </div>
     <form className="question-form" onSubmit={submit}>
-      <label htmlFor="code-question">Вопрос к текущему снимку</label>
-      <div className="form-row">
-        <input ref={input} id="code-question" name="question" maxLength={500} autoComplete="off" enterKeyHint="send"
-          required value={question} readOnly={pending || wikiPending} onChange={(event) => setQuestion(event.target.value)}
-          placeholder={snapshot.repository === 'pallets/click' ? 'Где Click преобразует значение опции в целое число?' : 'Где обрабатывается входное значение?'} />
-        <div className="question-actions">
-          <button className="command" type="button" onClick={askWiki} disabled={loading || pending || wikiPending}
-            title="Тот же вопрос уйдёт на внешний MCP-сервер DeepWiki. Ответ не проверяется по снимку.">Спросить у DeepWiki</button>
-          <button ref={send} className="import-button" type="submit" disabled={loading || pending || wikiPending}>Спросить</button>
-        </div>
-      </div>
+      {graphDemo ? (
+        <>
+          <label className="sr-only" htmlFor="code-question">Вопрос к текущему снимку</label>
+          <FrostComposer>
+            <textarea ref={input} id="code-question" name="question" rows={1} maxLength={500}
+              autoComplete="off" enterKeyHint="send" required
+              value={question} readOnly={pending || wikiPending}
+              onChange={(event) => { setQuestion(event.target.value); if (error) setError(''); }}
+              onKeyDown={handleComposerKeyDown}
+              placeholder="Спросите о репозитории…" />
+            <div className="composer-footer">
+              <div className="composer-controls">
+                {urls.llm && (
+                  <>
+                    <div className="composer-picker-wrap" ref={modelMenuRef} onKeyDown={(event) => {
+                      if (event.key === 'Escape' && modelMenuOpen) {
+                        event.stopPropagation();
+                        setModelMenuOpen(false);
+                        event.currentTarget.querySelector('.composer-picker')?.focus();
+                      }
+                    }}>
+                      <button className="composer-picker" type="button"
+                        aria-expanded={modelMenuOpen} aria-haspopup="menu" aria-controls="composer-model-menu"
+                        title={activeProvider ? `${activeProvider.title}: ${activeProvider.model}${activeProvider.ready ? '' : ` — ${activeProvider.detail}`}` : 'Выбор модели'}
+                        onClick={toggleModelMenu}>
+                        <i className="model-dot" data-ready={activeProvider ? String(activeProvider.ready) : undefined} aria-hidden="true" />
+                        <Icon name={activeProvider?.id === 'cloud' ? 'cloud' : 'diamond'} className="picker-icon" strokeWidth={1.5} />
+                        <span className="picker-label">{activeProvider?.model ? activeFormatted.name : (activeProvider?.title ?? 'Модель')}</span>
+                        <Icon name="chevronDown" className="picker-chevron" strokeWidth={1.5} />
+                      </button>
+                      {modelMenuOpen && (
+                        <div id="composer-model-menu" className="composer-popover model-popover" role="menu" aria-label="Выбор модели">
+                          <div className="popover-header">Модель</div>
+                          {cloudProviders.length > 0 && (
+                            <div className="popover-group">
+                              <div className="popover-group-label">Облачные</div>
+                              {cloudProviders.map(renderProviderItem)}
+                            </div>
+                          )}
+                          {localProviders.length > 0 && (
+                            <div className="popover-group">
+                              <div className="popover-group-label">Локальные</div>
+                              {localProviders.map(renderProviderItem)}
+                            </div>
+                          )}
+                          {subscriptions.length > 0 && (
+                            <div className="popover-group">
+                              <div className="popover-group-label">Подписки</div>
+                              {subscriptions.map(renderProviderItem)}
+                            </div>
+                          )}
+                          {llm?.error && <p className="popover-error" role="alert">{llm.error}</p>}
+                          <div className="popover-divider" role="separator" />
+                          <button type="button" className="popover-item popover-settings-btn" onClick={openModelSettings}>
+                            <Icon name="settings" className="popover-item-icon" strokeWidth={1.5} />
+                            <span className="popover-item-body">
+                              <span className="popover-item-title">Настройки моделей</span>
+                            </span>
+                          </button>
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="composer-picker-wrap" ref={modeMenuRef} onKeyDown={(event) => {
+                      if (event.key === 'Escape' && modeMenuOpen) {
+                        event.stopPropagation();
+                        setModeMenuOpen(false);
+                        event.currentTarget.querySelector('.composer-picker')?.focus();
+                      }
+                    }}>
+                      <button className="composer-picker" type="button"
+                        aria-expanded={modeMenuOpen} aria-haspopup="menu" aria-controls="composer-mode-menu"
+                        title="Режим ответа: обычный или подробный анализ с планированием поиска"
+                        onClick={toggleModeMenu}>
+                        <Icon name="mode" className="picker-icon" strokeWidth={1.5} />
+                        <span className="picker-label">{thorough ? 'Подробный' : 'Обычный'}</span>
+                        <Icon name="chevronDown" className="picker-chevron" strokeWidth={1.5} />
+                      </button>
+                      {modeMenuOpen && (
+                        <div id="composer-mode-menu" className="composer-popover mode-popover" role="menu" aria-label="Режим ответа">
+                          <div className="popover-header">Режим ответа</div>
+                          {llm?.error && <p className="popover-error" role="alert">{llm.error}</p>}
+                          <button type="button" role="menuitemradio" aria-checked={!thorough}
+                            className="popover-item" disabled={llm?.busy} onClick={() => selectMode(false)}>
+                            <span className="popover-item-body">
+                              <span className="popover-item-title">Обычный</span>
+                              <span className="popover-item-sub">Быстрые ответы по репозиторию.</span>
+                            </span>
+                            {!thorough && <Icon name="check" className="popover-check" strokeWidth={1.6} />}
+                          </button>
+                          <button type="button" role="menuitemradio" aria-checked={thorough}
+                            className="popover-item" disabled={llm?.busy} onClick={() => selectMode(true)}>
+                            <span className="popover-item-body">
+                              <span className="popover-item-title">Подробный</span>
+                              <span className="popover-item-sub">Углублённый анализ с планированием поиска и памятью диалога.</span>
+                            </span>
+                            {thorough && <Icon name="check" className="popover-check" strokeWidth={1.6} />}
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  </>
+                )}
+              </div>
+              <div className="composer-actions">
+                <Tooltip content="Внешний MCP-сервер DeepWiki (не проверяется по строкам снимка)" side="top">
+                  <button className="command composer-wiki" type="button" onClick={askWiki}
+                    disabled={loading || pending || wikiPending}>
+                    DeepWiki
+                  </button>
+                </Tooltip>
+                <Tooltip content="Спросить по коду" shortcut="Enter" side="top">
+                  <button ref={send} className="composer-send" type="submit"
+                    disabled={loading || pending || wikiPending || !question.trim()}
+                    aria-label="Спросить по коду репозитория">
+                    <Icon name="arrowUp" strokeWidth={1.75} />
+                  </button>
+                </Tooltip>
+              </div>
+            </div>
+          </FrostComposer>
+        </>
+      ) : (
+        <>
+          <label htmlFor="code-question">Вопрос к текущему снимку</label>
+          <div className="form-row">
+            <input ref={input} id="code-question" name="question" maxLength={500} autoComplete="off" enterKeyHint="send"
+              required value={question} readOnly={pending || wikiPending} onChange={(event) => setQuestion(event.target.value)}
+              placeholder={snapshot.repository === 'pallets/click' ? 'Где Click преобразует значение опции в целое число?' : 'Где обрабатывается входное значение?'} />
+            <div className="question-actions">
+              <button className="command" type="button" onClick={askWiki} disabled={loading || pending || wikiPending}
+                title="Тот же вопрос уйдёт на внешний MCP-сервер DeepWiki. Ответ не проверяется по снимку.">Спросить у DeepWiki</button>
+              <button ref={send} className="import-button" type="submit" disabled={loading || pending || wikiPending}>Спросить</button>
+            </div>
+          </div>
+        </>
+      )}
       <p className="loading question-status" role="status">{wikiPending ? 'Спрашиваем DeepWiki через MCP…' : stages[stage]}</p>
       {error && <p className="error question-error" role="alert"><ErrorText text={error} /></p>}
     </form>
   </div>;
 }
 
-function ProjectMap({ snapshot, urls, active, openSource }) {
+function ProjectMap({ snapshot, urls, active, openSource, graphDemo = false, roles = null }) {
   const [groups, setGroups] = useState(null);
   const [guide, setGuide] = useState(null);
   const [mapError, setMapError] = useState('');
@@ -174,12 +429,12 @@ function ProjectMap({ snapshot, urls, active, openSource }) {
     finally { setGuideStatus(''); }
   }
 
-  async function loadMap(method) {
+  async function loadMap(nextMethod) {
     setMapError('');
-    setMapStatus(method === 'GET' ? 'Загружаем карту…' : 'Строим карту…');
-    setMethod(method);
+    setMapStatus(nextMethod === 'GET' ? 'Загружаем карту…' : 'Строим карту…');
+    setMethod(nextMethod);
     try {
-      const request = method === 'GET' ? requestJson(withQuery(urls.map, snapshot))
+      const request = nextMethod === 'GET' ? requestJson(withQuery(urls.map, snapshot))
         : requestJson(urls.map, { method: 'POST', body: snapshot });
       const { data } = await request;
       if (data.groups.length && document.activeElement === action.current) body.current.focus();
@@ -198,6 +453,52 @@ function ProjectMap({ snapshot, urls, active, openSource }) {
   }, [active]);
 
   const noGuide = guide && Object.values(guide).every((items) => !items.length);
+  const hasMapGroups = Boolean(groups?.length);
+  if (graphDemo) {
+    return <div id="map-content" className="question-tab-panel" role="tabpanel" aria-labelledby="map-tab" hidden={!active}>
+      <div className="map-header">
+        <div className="map-header-text">
+          <h2 className="map-header-title">Карта репозитория</h2>
+          <span className="map-header-sub">
+            {mapStatus || (hasMapGroups ? 'Структура и путеводитель' : 'Путеводитель по коду')}
+          </span>
+        </div>
+        {hasMapGroups ? (
+          <Tooltip content="Обновить карту" side="left">
+            <button ref={action} className="command map-refresh-btn" type="button"
+              aria-label="Обновить карту" disabled={Boolean(mapStatus)}
+              onClick={() => { if (!mapStatus) loadMap('POST'); }}>
+              <Icon name="refresh" strokeWidth={1.5} />
+            </button>
+          </Tooltip>
+        ) : (
+          <button ref={action} className="command map-build-btn" type="button"
+            disabled={Boolean(mapStatus)}
+            onClick={() => { if (!mapStatus) loadMap(mapError ? method : 'POST'); }}>
+            {mapError ? 'Повторить' : mapStatus === 'Строим карту…' ? 'Строим…' : 'Построить карту'}
+          </button>
+        )}
+      </div>
+      <div ref={body} className="question-body map-body" role="region" aria-label="Карта репозитория" tabIndex={0}>
+        {mapError && <p className="error map-inline-error" role="alert">{mapError}</p>}
+        {guideError && (
+          <div className="map-inline-error">
+            <p className="error" role="alert">{guideError}</p>
+            <button className="command" type="button" onClick={loadGuide}>Повторить</button>
+          </div>
+        )}
+        {guideStatus && !guide && <p className="map-quiet-status" role="status">{guideStatus}</p>}
+        {noGuide && <p className="map-quiet-status">В снимке нет Python-файлов для путеводителя.</p>}
+        {guide && <div className="map-sections"><GuideResults guide={guide} openSource={openSource} graphDemo roles={roles} /></div>}
+        {hasMapGroups && (
+          <div className="map-sections map-ai-sections">
+            <MapEntries groups={groups} openSource={openSource} graphDemo roles={roles} />
+          </div>
+        )}
+      </div>
+    </div>;
+  }
+
   return <div id="map-content" className="question-tab-panel" role="tabpanel" aria-labelledby="map-tab" hidden={!active}>
     <div ref={body} className="question-body" role="region" aria-label="Карта репозитория" tabIndex={0}>
       <p className="loading map-status" role="status">{mapStatus}</p>
@@ -216,13 +517,21 @@ function ProjectMap({ snapshot, urls, active, openSource }) {
   </div>;
 }
 
-function Search({ snapshot, urls, active, openSource }) {
+const SEARCH_MODES = [
+  { value: 'semantic', label: 'По смыслу', description: 'Поиск по описанию задачи на естественном языке', icon: 'sparkles' },
+  { value: 'text', label: 'По словам', description: 'Точные совпадения имён, строк и фрагментов кода', icon: 'textSearch' },
+  { value: 'hybrid', label: 'Комбинированный', description: 'Совмещает поиск по словам и по смыслу', icon: 'layers' },
+  { value: 'graph', label: 'С учётом связей', description: 'Комбинированный поиск с учётом импортов между модулями', icon: 'network' },
+];
+
+function Search({ snapshot, urls, active, openSource, graphDemo = false, roles = null }) {
   const [query, setQuery] = useState('');
   const [mode, setMode] = useState('semantic');
   const [result, setResult] = useState(null);
   const [error, setError] = useState('');
   const [pending, setPending] = useState(false);
   const body = useRef(null);
+  const inputRef = useRef(null);
 
   async function submit(event) {
     event.preventDefault();
@@ -240,7 +549,69 @@ function Search({ snapshot, urls, active, openSource }) {
   if (pending) status = 'Ищем фрагменты…';
   else if (result) {
     const count = result.hits.length ? `Найдено фрагментов: ${result.hits.length}` : 'Совпадений не найдено';
-    status = result.fallback ? `Смысловой поиск недоступен. Поиск по словам. ${count}` : count;
+    status = result.fallback ? `Смысловой поиск недоступен. Показаны результаты по словам. ${count}` : count;
+  }
+
+  if (graphDemo) {
+    return <div id="search-content" className="question-tab-panel search-tab-panel" role="tabpanel" aria-labelledby="search-tab" hidden={!active}>
+      <form className="search-panel-form" onSubmit={submit}>
+        <label className="sr-only" htmlFor="code-search">Поиск по коду</label>
+        <div className="search-input-box">
+          <Icon name="search" className="search-input-icon" strokeWidth={1.5} />
+          <input ref={inputRef} id="code-search" name="query" type="text" maxLength={500} value={query} required
+            placeholder="Проверка входных данных…" autoComplete="off" spellCheck={false}
+            onChange={(event) => { setQuery(event.target.value); if (error) setError(''); }} />
+          {query && (
+            <button type="button" className="search-clear-btn" aria-label="Очистить запрос"
+              onClick={() => { setQuery(''); setResult(null); setError(''); inputRef.current?.focus(); }}>
+              <Icon name="close" strokeWidth={1.5} />
+            </button>
+          )}
+        </div>
+        <div className="search-controls-row">
+          <SelectMenu
+            id="search-mode"
+            value={mode}
+            options={SEARCH_MODES}
+            onChange={setMode}
+            ariaLabel="Режим поиска"
+            minWidth={260}
+            className="search-mode-select"
+          />
+          <button className="command search-submit-btn" type="submit" disabled={pending || !query.trim()}>
+            {pending ? 'Поиск…' : 'Найти'}
+          </button>
+        </div>
+      </form>
+      <div ref={body} className="question-body search-body" role="region" aria-label="Результаты поиска" tabIndex={0}>
+        {!pending && !result && !error && (
+          <div className="search-empty">
+            <p className="search-empty-title">Поиск по коду репозитория</p>
+            <p className="search-empty-hint">Введите имя функции, строку или опишите задачу своими словами.</p>
+          </div>
+        )}
+        {pending && <p className="search-quiet-status" role="status">Ищем фрагменты…</p>}
+        {!pending && result?.fallback && (
+          <p className="search-fallback-banner" role="status">
+            Смысловой поиск сейчас недоступен — показаны совпадения по словам.
+          </p>
+        )}
+        {!pending && result && (
+          <p className="search-count-status" role="status">
+            {result.hits.length ? `Найдено фрагментов: ${result.hits.length}` : 'Совпадений не найдено. Попробуйте другой запрос или режим «По словам».'}
+          </p>
+        )}
+        {result?.also_searched?.length > 0 && (
+          <p className="search-also">Связанные термины: <code>{result.also_searched.join(', ')}</code></p>
+        )}
+        {error && <p className="error search-error" role="alert">{error}</p>}
+        {result?.hits?.length > 0 && (
+          <ul className="search-results-list" aria-label="Найденные фрагменты" role="list">
+            <SearchResults hits={result.hits} openSource={openSource} graphDemo roles={roles} />
+          </ul>
+        )}
+      </div>
+    </div>;
   }
 
   return <div id="search-content" className="question-tab-panel search-tab-panel" role="tabpanel" aria-labelledby="search-tab" hidden={!active}>
@@ -269,7 +640,7 @@ function Search({ snapshot, urls, active, openSource }) {
   </div>;
 }
 
-export function AssistantPanel({ snapshot, urls, open, activeTab, setActiveTab, close, openSource, panel, resize, narrow }) {
+export function AssistantPanel({ snapshot, urls, open, activeTab, setActiveTab, close, openSource, panel, resize, narrow, selected, graphDemo = false, llm = null, roles = null }) {
   const place = useSyncExternalStore(subscribePlace, getPlace);
   const tabNames = place === 'right' ? inspectorTabs : plainTabs;
   useEffect(() => { if (place !== 'right' && activeTab === 'inspector') setActiveTab('questions'); }, [place, activeTab]);
@@ -284,7 +655,13 @@ export function AssistantPanel({ snapshot, urls, open, activeTab, setActiveTab, 
           tabIndex={activeTab === name ? 0 : -1} aria-selected={activeTab === name} aria-controls={`${name}-content`}
           onClick={() => setActiveTab(name)}>{tabs[name]}</button>)}
       </div>
-      <button className="command question-dismiss" type="button" onClick={close} title="Закрыть панель" aria-label="Закрыть панель"><Icon name="close" /></button>
+      {graphDemo ? (
+        <Tooltip content="Скрыть правую панель" side="bottom">
+          <button className="command question-dismiss" type="button" onClick={close} aria-label="Скрыть правую панель"><Icon name="close" /></button>
+        </Tooltip>
+      ) : (
+        <button className="command question-dismiss" type="button" onClick={close} title="Закрыть панель" aria-label="Закрыть панель"><Icon name="close" /></button>
+      )}
     </header>
     <div id="inspector-content" className="question-tab-panel inspector-tab-panel" role="tabpanel" aria-labelledby="inspector-tab"
       hidden={!(open && activeTab === 'inspector' && place === 'right')}>
@@ -292,8 +669,8 @@ export function AssistantPanel({ snapshot, urls, open, activeTab, setActiveTab, 
         <p className="inspector-empty">Выберите файл или стрелку на графе импортов. Описание появится здесь.</p>
       </div>
     </div>
-    <Questions {...{ snapshot, urls, openSource }} active={open && activeTab === 'questions'} />
-    <ProjectMap {...{ snapshot, urls, openSource }} active={open && activeTab === 'map'} />
-    <Search {...{ snapshot, urls, openSource }} active={open && activeTab === 'search'} />
+    <Questions {...{ snapshot, urls, openSource, selected, graphDemo, llm }} active={open && activeTab === 'questions'} />
+    <ProjectMap {...{ snapshot, urls, openSource, graphDemo, roles }} active={open && activeTab === 'map'} />
+    <Search {...{ snapshot, urls, openSource, graphDemo, roles }} active={open && activeTab === 'search'} />
   </aside>;
 }

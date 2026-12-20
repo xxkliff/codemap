@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { requestJson, withQuery } from './api.js';
 import { Icon } from './icons.jsx';
 import { ThemeToggle } from './theme.jsx';
+import { Tooltip } from './ui.jsx';
 import { ModelPicker, ModelSwitch } from './model-switch.jsx';
 import { clearHistory, forgetRepository } from './history.js';
 
@@ -158,7 +159,7 @@ function Catalog({ view, openSnapshot, onCatalog, focusDisclosure, pending, setP
   </> : panel;
 }
 
-function Commit({ sha }) {
+function Commit({ sha, quiet = false }) {
   const [copied, setCopied] = useState(false);
   const [fallback, setFallback] = useState(false);
   const fallbackInput = useRef(null);
@@ -177,12 +178,23 @@ function Commit({ sha }) {
     } catch { setFallback(true); }
   }
 
-  return <div className="commit">
-    <button ref={trigger} className="command copy-sha" type="button" aria-label="Копировать SHA" title="Копировать полный SHA"
-      data-sha={sha} data-copied={copied ? '' : undefined} onClick={copy}>
-      <span className="commit-label" aria-hidden="true">SHA</span><code>{sha.slice(0, 7)}</code>
-      <Icon name="copy" className="copy-icon" /><Icon name="check" className="copied-icon" />
-    </button>
+  return <div className={`commit${quiet ? ' is-quiet' : ''}`}>
+    {quiet ? (
+      <Tooltip content={copied ? 'Скопировано' : 'Скопировать SHA'} side="bottom">
+        <button ref={trigger} className="command copy-sha" type="button" aria-label="Скопировать SHA"
+          data-sha={sha} data-copied={copied ? '' : undefined} onClick={copy}>
+          <code>{sha.slice(0, 7)}</code>
+          <Icon name="copy" className="copy-icon" /><Icon name="check" className="copied-icon" />
+        </button>
+      </Tooltip>
+    ) : (
+      <button ref={trigger} className="command copy-sha" type="button" aria-label="Копировать SHA"
+        title="Копировать полный SHA"
+        data-sha={sha} data-copied={copied ? '' : undefined} onClick={copy}>
+        <span className="commit-label" aria-hidden="true">SHA</span><code>{sha.slice(0, 7)}</code>
+        <Icon name="copy" className="copy-icon" /><Icon name="check" className="copied-icon" />
+      </button>
+    )}
     <div className="copy-feedback">
       <p className="copy-status" role="status">{copied ? 'Полный SHA скопирован.' : fallback ? 'Скопируйте полный SHA из поля.' : ''}</p>
       <div className="sha-fallback" hidden={!fallback}>
@@ -195,7 +207,7 @@ function Commit({ sha }) {
   </div>;
 }
 
-export function Header({ view, openSnapshot, onCatalog, panelOpen, openPanel, panelTrigger, disclosure, pending, setPending, recent, setRecent }) {
+export function Header({ view, openSnapshot, onCatalog, panelOpen, openPanel, panelTrigger, disclosure, pending, setPending, recent, setRecent, graphDemo = false, treeOpen = true, onToggleTree, onTogglePanel, graphTheme = 'zed', onGraphTheme, llm }) {
   const { snapshot } = view;
   const focusDisclosure = () => { if (disclosure.current) disclosure.current.open = true; };
   const catalog = <Catalog {...{ view, openSnapshot, onCatalog, focusDisclosure, pending, setPending, recent, setRecent }} start={!snapshot} />;
@@ -223,6 +235,50 @@ export function Header({ view, openSnapshot, onCatalog, panelOpen, openPanel, pa
   </section>;
 
   const [owner, repo] = snapshot.repository.split('/');
+  if (graphDemo) return <section className="repository-panel" aria-labelledby="repository-title">
+    <header className="panel-heading graph-titlebar">
+      <div className="titlebar-left">
+        <details className="repository-switch" ref={disclosure} onKeyDown={(event) => {
+          if (event.key !== 'Escape' || !event.currentTarget.open) return;
+          event.currentTarget.open = false;
+          event.currentTarget.querySelector('summary').focus();
+        }}>
+          <summary className="command switch-trigger repo-switch-trigger"
+            aria-label={`Сменить репозиторий (${snapshot.repository})`}
+            title="Сменить или импортировать репозиторий">
+            <span id="repository-title" role="heading" aria-level="1" className="repo-title" title={snapshot.repository}>
+              <span className="repository-owner">{owner}/</span><span className="repository-name">{repo}</span>
+            </span>
+            <Icon name="chevronDown" className="switch-chevron" strokeWidth={1.5} />
+          </summary>
+          {catalog}
+        </details>
+        <Commit key={snapshot.sha} sha={snapshot.sha} quiet />
+      </div>
+      <div className="titlebar-right">
+        <Tooltip content={treeOpen ? 'Скрыть дерево файлов' : 'Показать дерево файлов'} side="bottom">
+          <button className="command toolbar-icon-btn" type="button"
+            aria-pressed={treeOpen}
+            aria-label={treeOpen ? 'Скрыть дерево файлов' : 'Показать дерево файлов'}
+            onClick={onToggleTree}>
+            <Icon name="sidebarLeft" strokeWidth={1.5} />
+          </button>
+        </Tooltip>
+        <Tooltip content={panelOpen ? 'Скрыть правую панель' : 'Показать правую панель'} side="bottom">
+          <button className="command toolbar-icon-btn question-trigger" ref={panelTrigger} type="button"
+            aria-controls="question-panel" aria-expanded={panelOpen} aria-pressed={panelOpen}
+            aria-label={panelOpen ? 'Скрыть правую панель' : 'Показать правую панель'}
+            onClick={onTogglePanel}>
+            <Icon name="sidebarRight" strokeWidth={1.5} />
+          </button>
+        </Tooltip>
+        <span className="titlebar-sep" aria-hidden="true" />
+        <ModelSwitch urls={view.urls} model={llm} compact />
+        <ThemeToggle graphDemo graphTheme={graphTheme} onGraphTheme={onGraphTheme} />
+      </div>
+    </header>
+  </section>;
+
   return <section className="repository-panel" aria-labelledby="repository-title">
     <header className="panel-heading">
       <div className="repository-identity">
@@ -242,7 +298,7 @@ export function Header({ view, openSnapshot, onCatalog, panelOpen, openPanel, pa
       </details>
       <button className="command question-trigger" ref={panelTrigger} type="button" aria-controls="question-panel"
         aria-expanded={panelOpen} onClick={openPanel}><Icon name="panel" /><span>Карта и вопросы</span></button>
-      <ModelSwitch urls={view.urls} />
+      <ModelSwitch urls={view.urls} model={llm} />
       <ThemeToggle />
     </header>
   </section>;

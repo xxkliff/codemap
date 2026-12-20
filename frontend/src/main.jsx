@@ -2,7 +2,10 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { requestJson, withQuery } from './api.js';
 import { Header } from './catalog.jsx';
+import { shortUnavailableReason } from './llm.js';
+import { useModel } from './model-switch.jsx';
 import { AssistantPanel } from './panel.jsx';
+import { AppShell, StatusBar } from './shell.jsx';
 import { Workbench } from './workbench.jsx';
 import { loadHistory, rememberRepository } from './history.js';
 import { ASK_EVENT } from './ask.js';
@@ -25,6 +28,11 @@ function App({ initial }) {
   const [view, setView] = useState(initial);
   const [narrow, setNarrow] = useState(narrowViewport.matches);
   const [panelOpen, setPanelOpen] = useState(!narrowViewport.matches);
+  const [treeOpen, setTreeOpen] = useState(true);
+  const [graphTheme, setGraphTheme] = useState('zed');
+  const [graphStats, setGraphStats] = useState(null);
+  const [graphSelectedPath, setGraphSelectedPath] = useState('');
+  const [graphRoles, setGraphRoles] = useState(null);
   const [activeTab, setActiveTab] = useState('questions');
   const [center, setCenter] = useState(currentCenter);
   const [mobileView, setMobileView] = useState(initial.mobileView);
@@ -34,6 +42,8 @@ function App({ initial }) {
   const snapshot = useMemo(() => view.snapshot && ({ repository: view.snapshot.repository, sha: view.snapshot.sha }),
     [view.snapshot?.repository, view.snapshot?.sha]);
   const snapshotKey = snapshot ? `${snapshot.repository}@${snapshot.sha}` : '';
+  const llm = useModel(snapshot ? view.urls?.llm : null, Boolean(snapshot));
+  const llmStatus = llm.status;
   const panelTrigger = useRef(null);
   const panel = useRef(null);
   const resize = useRef(null);
@@ -110,7 +120,12 @@ function App({ initial }) {
 
   useEffect(() => {
     document.title = snapshot ? `${snapshot.repository} — CodeMap` : 'CodeMap';
+    setGraphSelectedPath('');
   }, [snapshotKey]);
+
+  useLayoutEffect(() => {
+    document.getElementById('workspace-redesign').media = snapshot ? 'all' : 'not all';
+  }, [Boolean(snapshot)]);
 
   useLayoutEffect(() => {
     if (focusSource.current) {
@@ -137,6 +152,15 @@ function App({ initial }) {
     sourceReturn.current = null;
     setPanelOpen(false);
     panelTrigger.current?.focus({ preventScroll: true });
+  }
+
+  function togglePanel() {
+    if (panelOpen) closePanel();
+    else openPanel();
+  }
+
+  function toggleTree() {
+    setTreeOpen((current) => !current);
   }
 
   function routeFor(params) {
@@ -222,15 +246,52 @@ function App({ initial }) {
     sourceReturn.current = null;
   }
 
-  return <main className={`workspace${snapshot ? '' : ' workspace-empty'}`} data-mobile-view={mobileView} data-center-view={center}>
-    <Header {...{ view, openSnapshot, panelOpen, openPanel, panelTrigger, disclosure }} pending={pendingImport} recent={recent} setRecent={setRecent}
+  const graphDemo = Boolean(snapshot);
+  const activeProvider = llmStatus?.providers.find((item) => item.id === llmStatus.active);
+  const connText = !activeProvider
+    ? 'Подключение…'
+    : activeProvider.ready
+      ? `${activeProvider.title}${activeProvider.model ? ` · ${activeProvider.model}` : ''}`
+      : shortUnavailableReason(activeProvider);
+  const activePath = center === 'graph' && graphSelectedPath ? graphSelectedPath : (view.selected?.path || graphSelectedPath);
+  const header = (
+    <Header {...{ view, openSnapshot, panelOpen, openPanel, panelTrigger, disclosure, graphDemo, treeOpen, graphTheme, llm }}
+      onGraphTheme={setGraphTheme}
+      onToggleTree={toggleTree} onTogglePanel={togglePanel}
+      pending={pendingImport} recent={recent} setRecent={setRecent}
       setPending={setPendingImport} onCatalog={(data) => setView((current) => ({ ...current, catalog: data.catalog }))} />
-    {snapshot && <>
-      <Workbench key={`workbench:${snapshotKey}`} {...{ view, snapshot, center, selectCenter, openFile, showTree, source, error }} />
-      <AssistantPanel key={`panel:${snapshotKey}`} {...{ snapshot, activeTab, setActiveTab, panel, resize, narrow }} urls={view.urls}
-        open={panelOpen} close={closePanel} openSource={openFile} />
-    </>}
-  </main>;
+  );
+  const statusbar = snapshot ? (
+    <StatusBar
+      graphStats={graphStats}
+      totalFiles={view.snapshot.paths.length}
+      activePath={activePath}
+      llmUrl={view.urls?.llm}
+      activeProvider={activeProvider}
+      connText={connText}
+    />
+  ) : null;
+
+  return (
+    <AppShell
+      snapshot={snapshot}
+      mobileView={mobileView}
+      center={center}
+      graphTheme={graphTheme}
+      treeOpen={treeOpen}
+      header={header}
+      statusbar={statusbar}
+    >
+      {snapshot && (
+        <>
+          <Workbench key={`workbench:${snapshotKey}`} {...{ view, snapshot, center, selectCenter, openFile, showTree, source, error, graphDemo, treeOpen, graphSelectedPath }}
+            onGraphStats={setGraphStats} onSelectGraphPath={setGraphSelectedPath} onGraphRoles={setGraphRoles} />
+          <AssistantPanel key={`panel:${snapshotKey}`} {...{ snapshot, activeTab, setActiveTab, panel, resize, narrow, graphDemo, llm }} urls={view.urls}
+            selected={view.selected} open={panelOpen} close={closePanel} openSource={openFile} roles={graphRoles} />
+        </>
+      )}
+    </AppShell>
+  );
 }
 
 const boot = JSON.parse(document.getElementById('workspace-data').textContent);

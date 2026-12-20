@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { followLink, requestJson, withQuery } from './api.js';
 import { askAssistant } from './ask.js';
+import { Tooltip } from './ui.jsx';
 import { codeRows, fileNames } from './route-rows.js';
 import { highlightPython } from '../../codemap/static/edge-code.mjs';
 import { plural } from '../../codemap/static/dependency-layers.mjs';
@@ -191,7 +192,9 @@ export function ProjectRoute({ active, snapshot, urls, openFile, selectCenter })
   return <section {...panel} className="center-route" onKeyDown={keys}>
     <header className="route-head">
       <h2>{route.title}</h2>
-      <span className="graph-ai-badge" tabIndex={0} title={AI_NOTE} aria-label={AI_NOTE}>составлено ИИ</span>
+      <Tooltip content={AI_NOTE} side="bottom">
+        <span className="graph-ai-badge" tabIndex={0} aria-label={AI_NOTE}>составлено ИИ</span>
+      </Tooltip>
       {loading && <p className="route-muted" role="status">ИИ составляет новый маршрут…</p>}
       {!loading && problem && <p className="error" role="alert">{problem}</p>}
       <button className="command route-action route-again" type="button" disabled={loading} onClick={() => load(true)}>Составить заново</button>

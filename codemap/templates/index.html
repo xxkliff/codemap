@@ -9,6 +9,7 @@
   <script src="{{ url_for('static', path='theme-init.js').include_query_params(v=asset_revision) }}"></script>
   <link rel="stylesheet" href="{{ url_for('static', path='style.css').include_query_params(v=asset_revision) }}">
   <link rel="stylesheet" href="{{ url_for('static', path='theme.css').include_query_params(v=asset_revision) }}">
+  <link id="workspace-redesign" rel="stylesheet" href="{{ url_for('static', path='graph-redesign.css').include_query_params(v=asset_revision) }}"{% if not snapshot %} media="not all"{% endif %}>
   <link rel="stylesheet" href="{{ url_for('static', path='markdown.css').include_query_params(v=asset_revision) }}">
   <script src="{{ url_for('static', path='workspace.mjs').include_query_params(v=asset_revision) }}" type="module"></script>
 </head>

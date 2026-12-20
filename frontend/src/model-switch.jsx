@@ -15,7 +15,7 @@ const SERVICES = [
 ];
 
 // Which AI model answers: the site does not care, it only asks the server to use one or the other.
-function useModel(url, visible) {
+export function useModel(url, visible) {
   const [status, setStatus] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -74,7 +74,7 @@ function useModel(url, visible) {
     return () => { stopped = true; clearTimeout(timer); };
   }, [visible, url]);
 
-  return { status, busy, pending, thoroughPending, offline, error, note, change };
+  return { status, busy, pending, thoroughPending, offline, error, note, change, refresh };
 }
 
 // Folding a block at the very bottom makes the page shorter, and the browser drags the whole page down to the new end:
@@ -392,11 +392,10 @@ export function ModelPicker({ urls }) {
   </section>;
 }
 
-export function ModelSwitch({ urls }) {
+export function ModelSwitch({ urls, model, compact = false }) {
   const [open, setOpen] = useState(false);
   const root = useRef(null);
   const trigger = useRef(null);
-  const model = useModel(urls?.llm, open);
 
   useEffect(() => {
     if (!open) return;
@@ -414,10 +413,13 @@ export function ModelSwitch({ urls }) {
   return <div className="model-switch" ref={root} onKeyDown={(event) => {
     if (event.key === 'Escape' && open) { setOpen(false); trigger.current?.focus(); }
   }}>
-    <button ref={trigger} className="command model-trigger" type="button" aria-expanded={open} aria-controls="model-menu"
+    <button ref={trigger} id="workspace-model-settings" className="command model-trigger" type="button" aria-expanded={open} aria-controls="model-menu"
+      aria-label={compact ? 'Настройки моделей' : undefined}
       title="Какая модель отвечает на вопросы и описывает файлы" onClick={() => setOpen(!open)}>
       <i className="model-dot" data-ready={active ? String(active.ready) : undefined} aria-hidden="true" />
-      <span className="model-label">Модель: </span><span>{active ? (SHORT_NAMES[active.id] ?? active.title) : '…'}</span>
+      {compact ? <Icon name="settings" /> : <>
+        <span className="model-label">Модель: </span><span>{active ? (SHORT_NAMES[active.id] ?? active.title) : '…'}</span>
+      </>}
     </button>
     <div id="model-menu" className="model-menu" hidden={!open}>
       <p className="model-intro">Вопросы, планирование поиска, ИИ-карта и описания файлов работают одинаково с любой моделью.</p>

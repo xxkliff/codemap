@@ -32,12 +32,23 @@ function rememberTheme(id) {
   }
 }
 
-export function ThemeToggle() {
+export function ThemeToggle({ graphDemo = false, graphTheme = 'zed', onGraphTheme }) {
   const [theme, setTheme] = useState(currentTheme);
   const [open, setOpen] = useState(false);
   const root = useRef(null);
   const trigger = useRef(null);
-  const current = THEMES.find((item) => item.id === theme);
+  const graphOptions = [
+    { key: 'zed', themeId: 'graphite', graphThemeId: 'zed', name: 'Серый', icon: 'contrast' },
+    { key: '70d3ef8', themeId: 'graphite', graphThemeId: '70d3ef8', name: 'Графит', icon: 'contrast' },
+    { key: 'dark', themeId: 'dark', graphThemeId: '70d3ef8', name: 'Тёмная', icon: 'moon' },
+    { key: 'light', themeId: 'light', graphThemeId: '70d3ef8', name: 'Светлая', icon: 'sun' },
+  ];
+  const activeKey = graphDemo
+    ? (theme === 'graphite' ? (graphTheme === 'zed' ? 'zed' : '70d3ef8') : theme)
+    : theme;
+  const current = graphDemo
+    ? graphOptions.find((item) => item.key === activeKey) ?? graphOptions[0]
+    : THEMES.find((item) => item.id === theme);
 
   useEffect(() => {
     if (!open) return;
@@ -52,10 +63,11 @@ export function ThemeToggle() {
     trigger.current?.focus();
   }
 
-  function choose(id) {
+  function choose(id, nextGraphTheme) {
     applyTheme(id);
     rememberTheme(id);
     setTheme(id);
+    if (graphDemo && nextGraphTheme) onGraphTheme?.(nextGraphTheme);
     close();
   }
 
@@ -77,11 +89,17 @@ export function ThemeToggle() {
       <Icon name={current.icon} />
     </button>
     <div id="theme-menu" className="theme-menu" role="group" aria-label="Тема оформления" hidden={!open}>
-      {THEMES.map((item) => <button key={item.id} className="command theme-option" type="button"
-        aria-pressed={item.id === theme} onClick={() => choose(item.id)}>
-        <Icon name={item.icon} /><span>{item.name}</span>
-        {item.id === theme && <Icon name="check" className="theme-check" />}
-      </button>)}
+      {graphDemo
+        ? graphOptions.map((item) => <button key={item.key} className="command theme-option" type="button"
+          aria-pressed={item.key === activeKey} onClick={() => choose(item.themeId, item.graphThemeId)}>
+          <Icon name={item.icon} /><span>{item.name}</span>
+          {item.key === activeKey && <Icon name="check" className="theme-check" />}
+        </button>)
+        : THEMES.map((item) => <button key={item.id} className="command theme-option" type="button"
+          aria-pressed={item.id === theme} onClick={() => choose(item.id)}>
+          <Icon name={item.icon} /><span>{item.name}</span>
+          {item.id === theme && <Icon name="check" className="theme-check" />}
+        </button>)}
     </div>
   </div>;
 }
