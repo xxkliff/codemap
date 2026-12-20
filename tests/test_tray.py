@@ -76,7 +76,7 @@ class SecondLaunchTest(unittest.TestCase):
         port = self.serve(b"<title>CodeMap</title>")
         with TemporaryDirectory() as folder:
             (Path(folder) / tray.PORT_FILE).write_text(str(port))
-            self.assertEqual(tray.running_url(Path(folder)), f"http://127.0.0.1:{port}/")
+            self.assertEqual(tray.running_url(Path(folder)), tray.site_url(port))
 
     def test_stale_or_foreign_ports_are_ignored(self):
         port = self.serve(b"some other site")

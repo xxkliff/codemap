@@ -81,7 +81,7 @@ pip install -r requirements.txt
 python run_codemap.py
 ```
 
-Лаунчер откроет браузер. На Windows он сразу уходит из терминала в значок возле часов: там CodeMap открывают и закрывают. Чтобы остаться в терминале, добавьте `--no-tray`. Локально собрать архив можно командой `pip install pyinstaller && pyinstaller codemap.spec`.
+Лаунчер откроет браузер. На Windows он сразу уходит из терминала в значок возле часов: там CodeMap открывают и закрывают. Чтобы остаться в терминале, добавьте `--no-tray`. Адрес программы: [codemap.localhost](http://codemap.localhost/), виден он только на вашем компьютере. Если порт 80 занят или недоступен, в конце добавится номер: `codemap.localhost:8002`. На macOS вместо имени остаётся `127.0.0.1`. Локально собрать архив можно командой `pip install pyinstaller && pyinstaller codemap.spec`.
 
 ### Docker Compose
 

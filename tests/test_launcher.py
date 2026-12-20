@@ -59,6 +59,17 @@ class PortTests(unittest.TestCase):
         self.assertNotEqual(chosen, taken)
         self.assertGreater(chosen, 0)
 
+    def test_server_on_all_addresses_is_not_covered(self):
+        with socket.socket() as busy:
+            busy.bind(("0.0.0.0", 0))
+            busy.listen()
+            self.assertNotEqual(launcher.free_port(busy.getsockname()[1]), busy.getsockname()[1])
+
+    def test_address_has_a_name_and_no_number_on_port_80(self):
+        with patch.object(launcher, "SITE_HOST", "codemap.localhost"):
+            self.assertEqual(launcher.site_url(80), "http://codemap.localhost/")
+            self.assertEqual(launcher.site_url(8002), "http://codemap.localhost:8002/")
+
 
 class BundledGitTests(unittest.TestCase):
     def test_bundled_git_is_prepended_and_certificates_registered(self):
@@ -137,7 +148,7 @@ class StartPageTests(unittest.TestCase):
         with patch.object(launcher, "app_dir", return_value=folder), patch("builtins.print"), patch("uvicorn.run"), \
                 patch.object(launcher, "open_browser_when_ready") as opened:
             launcher.main(["--no-tray"])
-        self.assertRegex(opened.call_args.args[0], r"^http://127\.0\.0\.1:\d+/\?start=1$")
+        self.assertRegex(opened.call_args.args[0], rf"^http://{launcher.SITE_HOST}(:\d+)?/\?start=1$")
 
         database = folder / "start.sqlite3"
         with TestClient(create_app(database)) as client:

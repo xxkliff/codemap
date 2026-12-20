@@ -14,7 +14,9 @@ from tempfile import TemporaryDirectory
 
 SETTINGS_NAME = "settings.env"
 KEY_NAME = "CODEMAP_LLM_API_KEY"
-PREFERRED_PORT = 8002
+# Browsers open *.localhost on this computer by themselves; Safari may not, so macOS keeps the number.
+SITE_HOST = "127.0.0.1" if sys.platform == "darwin" else "codemap.localhost"
+PREFERRED_PORTS = (80, 8002)  # with port 80 the address has no number at the end
 START_PAGE = "?start=1"  # a launch opens the start page, not the repository that was open last
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)  # Windows only: without it git opens a console window
 SELF_CHECK_REPOSITORY = "https://github.com/octocat/Hello-World.git"
@@ -101,8 +103,21 @@ def git_help() -> str:
     return "Установите Git с https://git-scm.com/download/win или положите папку git рядом с программой."
 
 
-def free_port(preferred: int = PREFERRED_PORT) -> int:
-    for port in (preferred, 0):
+def site_url(port: int) -> str:
+    return f"http://{SITE_HOST}/" if port == 80 else f"http://{SITE_HOST}:{port}/"
+
+
+def answers(port: int) -> bool:
+    """Windows даёт занять порт поверх чужого сервера на 0.0.0.0, поэтому одной пробы bind мало."""
+    with socket.socket() as probe:
+        probe.settimeout(.3)
+        return probe.connect_ex(("127.0.0.1", port)) == 0
+
+
+def free_port(*preferred: int) -> int:
+    for port in (*preferred, 0):
+        if port and answers(port):
+            continue
         with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
             try:
                 probe.bind(("127.0.0.1", port))
@@ -222,7 +237,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="CodeMap", description="CodeMap — изучение Python-репозиториев GitHub")
     parser.add_argument("--no-browser", action="store_true", help="не открывать браузер автоматически")
     parser.add_argument(
-        "--port", type=int, default=PREFERRED_PORT, help=f"предпочтительный порт (по умолчанию {PREFERRED_PORT})",
+        "--port", type=int, help=f"предпочтительный порт (по умолчанию {PREFERRED_PORTS[0]}, если занят — {PREFERRED_PORTS[1]})",
     )
     parser.add_argument("--tray", action="store_true", help="работать значком в трее, без окна консоли")
     parser.add_argument("--no-tray", action="store_true", help="не использовать трей (обычный запуск в консоли)")
@@ -265,8 +280,8 @@ def main(argv: list[str] | None = None) -> int:
 
     quiet_connection_resets()
 
-    port = free_port(arguments.port)
-    url = f"http://127.0.0.1:{port}/"
+    port = free_port(*(PREFERRED_PORTS if arguments.port is None else (arguments.port,)))
+    url = site_url(port)
     application = create_app(root / "data" / "codemap.sqlite3")
     if tray:
         from codemap import qa

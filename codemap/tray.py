@@ -13,6 +13,8 @@ import webbrowser
 from pathlib import Path
 from urllib.request import urlopen
 
+from codemap.launcher import site_url
+
 PORT_FILE = "port.txt"
 LOG_NAME = "codemap.log"
 LOG_LIMIT = 1_000_000
@@ -50,9 +52,9 @@ def running_url(data_dir: Path) -> str | None:
     """Адрес уже запущенного CodeMap, чтобы второй запуск открыл его, а не создавал второй сервер."""
     try:
         port = int((data_dir / PORT_FILE).read_text(encoding="utf-8").strip())
-        url = f"http://127.0.0.1:{port}/"
-        with urlopen(url, timeout=1.5) as response:
-            return url if "CodeMap" in response.read(200_000).decode("utf-8", "replace") else None
+        # The program itself asks by number: only browsers are sure to know the name.
+        with urlopen(f"http://127.0.0.1:{port}/", timeout=1.5) as response:
+            return site_url(port) if "CodeMap" in response.read(200_000).decode("utf-8", "replace") else None
     except (OSError, ValueError):
         return None
 
@@ -108,7 +110,7 @@ def run(application, *, port: int, root: Path, first_page: str | None = None, pr
 
     data_dir = root / "data"
     log_path = data_dir / LOG_NAME
-    url = f"http://127.0.0.1:{port}/"
+    url = site_url(port)
     server = uvicorn.Server(uvicorn.Config(application, host="127.0.0.1", port=port, log_level="warning"))
     thread = threading.Thread(target=server.run, name="codemap-server", daemon=True)
     thread.start()
