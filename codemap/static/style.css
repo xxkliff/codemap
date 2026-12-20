@@ -1147,7 +1147,7 @@ details[open] > summary .tree-chevron { transform: rotate(90deg); }
 .model-logo { grid-row: span 2; align-self: center; inline-size: 1.75rem; block-size: 1.75rem; }
 .model-name { font-weight: 600; }
 .model-name code { font-weight: 400; color: var(--muted); }
-.model-detail { color: var(--muted); font-size: .8125rem; }
+.model-detail { color: var(--muted); font-size: .8125rem; white-space: pre-line; }
 .model-option[data-ready='false'] .model-detail { color: var(--syntax-string); }
 .model-group, .model-account { display: grid; gap: .375rem; align-content: start; }
 /* The connection form unfolds under its button and folds back the same way; --held-room is explained in model-switch.jsx */

@@ -171,8 +171,8 @@ def status(name: str) -> dict:
     if program is None:
         state, detail = "missing", f"Установите {PROGRAMS[name]}, статус обновится сам."
     elif signed_in(name, program):
-        effort = f"Effort {choice[1]}, расходуется" if choice else "Расходуется"
-        state, detail = "ready", f"{effort} лимит подписки."
+        effort = f"Effort {choice[1]}." if choice else ""
+        state, detail = "ready", f"{effort}\nРасходуется лимит подписки."
     elif login is not None and login.poll() is None:
         state, detail = "signing_in", "Завершите вход в открывшемся окне браузера."
     else:
