@@ -1,4 +1,5 @@
 import ast
+import re
 from collections import deque
 from dataclasses import dataclass
 from pathlib import PurePosixPath
@@ -109,14 +110,37 @@ def _framework_entry(body: list[ast.stmt]) -> ast.stmt | None:
     return None
 
 
+_RST_ROLE = re.compile(r":[a-z]+:`~?\.?([^`]+)`")
+_SENTENCE_END = re.compile(r"(?<!\be\.g)(?<!\bi\.e)(?<=[.!?])\s+(?=[A-ZА-ЯЁ`\"'(\[])")
+
+
+def _clean_summary(docstring: str) -> str | None:
+    lines = docstring.strip().splitlines()
+    paragraph: list[str] = []
+    for raw in lines:
+        stripped = raw.strip()
+        if not stripped:
+            break
+        paragraph.append(stripped)
+    if not paragraph:
+        return None
+    joined = _RST_ROLE.sub(r"`\1`", " ".join(paragraph))
+    # Prefer the first complete sentence so wrapped PEP-8 docstrings are not cut mid-phrase.
+    first_sentence = _SENTENCE_END.split(joined, maxsplit=1)[0].strip()
+    summary = first_sentence or joined
+    if len(summary) <= 180:
+        return summary
+    clipped = summary[:179].rsplit(" ", 1)[0].rstrip(",;:")
+    return (clipped or summary[:179].rstrip()) + "…"
+
+
 def _description(node: ast.AST) -> str | None:
     if not isinstance(node, (ast.Module, *_DEFINITIONS)):
         return None
     docstring = ast.get_docstring(node)
     if not docstring or not docstring.strip():
         return None
-    summary = docstring.strip().splitlines()[0].strip()
-    return summary if len(summary) <= 160 else summary[:159].rstrip() + "…"
+    return _clean_summary(docstring)
 
 
 def _source_item(path: str, lines: list[str], node: ast.stmt, description: str | None) -> GuideItem:
