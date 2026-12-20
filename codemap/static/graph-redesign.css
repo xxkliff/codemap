@@ -1,5 +1,84 @@
 /* ===== Iteration 3: Zed Grey Surface Hierarchy, Continuous Tabs, Unified Toolbar & Delta/Claude Composer ===== */
-/* Strictly scoped to Graph view (data-center-view='graph'). */
+/* Workspace palette. This stylesheet is enabled only for an open repository. */
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --toolbar: #212126;
+  --sidebar: #19191e;
+  --source: #16161a;
+  --surface: #1c1c21;
+  --ink: #ededf0;
+  --muted: #a1a1aa;
+  --line: #303038;
+  --guide: #26262d;
+  --control-line: #464652;
+  --hover: #26262e;
+  --pressed: #31313b;
+  --accent: #6ea8ff;
+  --selected: #1e2d45;
+  --selected-hover: #253854;
+  --selected-ink: #cbe1ff;
+  --syntax-keyword: #c4b5fd;
+  --syntax-function: #93c5fd;
+  --syntax-string: #fdba74;
+  --syntax-number: #f9a8d4;
+  --syntax-comment: #9ca3af;
+  --role-entry: #e0a070; --role-entry-bg: #3e2e24;
+  --role-base: #7fb6d4; --role-base-bg: #22323d;
+  --role-middle: #8fcfaa; --role-middle-bg: #23332d;
+  --role-test: #b9a6dc; --role-test-bg: #322a40;
+  --role-alone: #a3a79d; --role-alone-bg: #2b2d31;
+  --graph-muted-node-opacity: .78;
+  --graph-muted-edge-opacity: .74;
+}
+
+:root[data-theme='dark'] :is(.copy-feedback:has(.copy-status:not(:empty)), .repository-switch .import-panel) {
+  box-shadow: 0 10px 28px rgb(0 0 0 / .48);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  :root[data-theme='dark'] .import-button:hover:not(:disabled, [aria-disabled='true']) { background: #363942; }
+}
+
+:root[data-theme='dark'] .import-button:active:not(:disabled, [aria-disabled='true']) { background: #3e424d; }
+
+@media (prefers-contrast: more) {
+  :root[data-theme='dark'] {
+    --muted: #c8c8d0;
+    --line: #686873;
+    --guide: var(--line);
+    --accent: #8fc0ff;
+  }
+}
+
+/* Graphite palette base (neutral cool grey, zero green tint). */
+:root[data-theme='dark'][data-palette='graphite'] {
+  --toolbar: #2c2f36;
+  --sidebar: #25282e;
+  --source: #212429;
+  --surface: #2b2f37;
+  --ink: #e6e8ec;
+  --muted: #a8aeb8;
+  --line: #393e48;
+  --guide: #30343d;
+  --control-line: #4d5463;
+  --hover: #30343e;
+  --pressed: #373c48;
+  --selected: #283548;
+  --selected-hover: #304057;
+  --selected-ink: #dbeafe;
+}
+
+:root[data-theme='dark'][data-palette='graphite'] :is(.import-button, .overview-primary) {
+  border-color: var(--control-line) !important;
+  color: var(--ink);
+  background: #30343e;
+}
+
+:root[data-theme='dark'][data-palette='graphite'] :is(.import-button:not(:disabled, [aria-disabled='true']), .overview-primary):is(:hover, :active) {
+  color: var(--ink);
+  background: var(--pressed);
+  opacity: 1;
+}
 
 /* ------------------------------------------------------------
    A. Light Theme Semantic Tokens (Zed Light ramp)
@@ -3017,58 +3096,8 @@
 
 /* ============================================================
    13. Unified Styles for All Remaining Views:
-       Start Screen, Repo Switcher, Overview, Route, Code, Flow
+       Repo Switcher, Overview, Route, Code, Flow
    ============================================================ */
-
-/* Empty start screen overrides full-height locked grid */
-.workspace.workspace-empty {
-  display: block;
-  height: auto;
-  min-height: 100dvh;
-  max-height: none;
-  overflow-y: auto;
-  background: var(--surface-workspace);
-}
-
-.workspace.workspace-empty .repository-panel.start-screen {
-  border-block-end: 0;
-  background: var(--surface-workspace);
-}
-
-.workspace .start-titlebar {
-  border-block-end: 1px solid var(--border-default);
-}
-
-.workspace .start-title-label {
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--text-secondary);
-}
-
-.workspace .start-intro h1 {
-  color: var(--text-primary);
-  font-weight: 600;
-  letter-spacing: -0.02em;
-}
-
-.workspace .start-intro p {
-  color: var(--text-secondary);
-}
-
-.workspace .start-steps li {
-  border: 1px solid var(--border-subtle);
-  border-radius: 8px;
-  background: var(--surface-sidebar);
-}
-
-.workspace .start-steps strong {
-  color: var(--text-primary);
-  font-weight: 500;
-}
-
-.workspace .start-steps span {
-  color: var(--text-secondary);
-}
 
 /* Repository switcher & import forms */
 .workspace .repository-switch .import-panel {

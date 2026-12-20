@@ -6,11 +6,11 @@
 </p>
 
 <p align="center">
-  <a href="#о-проекте">О проекте</a> · <a href="#возможности">Возможности</a> · <a href="#как-это-выглядит">Как это выглядит</a> · <a href="#запуск">Запуск</a> · <a href="https://github.com/h44i/codemaptest/releases/latest">Скачать</a>
+  <a href="#о-проекте">О проекте</a> · <a href="#возможности">Возможности</a> · <a href="#как-это-выглядит">Как это выглядит</a> · <a href="#запуск">Запуск</a> · <a href="https://github.com/xxkliff/codemap/releases/latest">Скачать</a>
 </p>
 
 <p align="center">
-  <img src="docs/screenshot.jpg" alt="Обзор репозитория в CodeMap: дерево файлов, главные файлы и ответ на вопрос со ссылками на строки" width="100%">
+  <img src="docs/readme/themes.webp" alt="Обзор репозитория в CodeMap в трёх темах: светлая сзади, тёмная в середине, «Графит» спереди; дерево файлов, главные файлы и ответ на вопрос со ссылками на строки" width="100%">
 </p>
 
 ## О проекте
@@ -28,29 +28,33 @@ CodeMap помогает разобраться в незнакомом Python-�
 - Вкладка «Маршрут»: ИИ выбирает простой пример работы проекта и проводит по коду шаг за шагом, с настоящими фрагментами и объяснением.
 - Граф импортов в двух видах: «Схема» по слоям и «Свободно» с картой блоков. Нажатие на блок или стрелку показывает объяснение ИИ: зачем нужна эта часть или эта связь.
 - ИИ-карта проекта, путеводитель с точками входа и порядком чтения, ход выполнения.
-- Три темы: графит (по умолчанию), светлая и тёмная. Выбор запоминается.
+- Три темы: графит, светлая и тёмная.
 
 ## Как это выглядит
 
-Снимки сделаны на репозитории `pallets/itsdangerous` с облачной моделью.
+Снимки сделаны в теме «Графит» на репозитории `pallets/itsdangerous`, отвечает Claude Sonnet 5.5 по подписке.
+
+**Начальный экран и выбор модели**
+
+<img src="docs/readme/start.jpg" alt="Начальный экран: недавние репозитории, поле для ссылки на GitHub и выбор модели: облачная, локальная, Claude или ChatGPT" width="100%">
 
 **Маршрут по проекту**
 
-<img src="docs/route.jpg" alt="Шаг маршрута: объяснение метода dumps и фрагмент его кода с подсветкой" width="100%">
+<img src="docs/readme/route.jpg" alt="Шаг маршрута: объяснение метода verify_signature и фрагмент его кода с подсветкой" width="100%">
 
 **Карта блоков и объяснение связи**
 
-<img src="docs/graph.jpg" alt="Граф в виде блоков и объяснение ИИ, зачем блок подписи связан с блоком ошибок" width="100%">
+<img src="docs/readme/graph.jpg" alt="Граф в виде блоков и объяснение ИИ, зачем блок упаковки данных связан с блоком подписи" width="100%">
 
 **Ответ и проверка источника**
 
-<img src="docs/code.jpg" alt="Ответ на вопрос о проверке подписи и открытые по ссылке строки 20–28 файла signer.py" width="100%">
+<img src="docs/readme/code.jpg" alt="Ответ на вопрос о проверке подписи и открытые по ссылке строки 24–28 файла signer.py" width="100%">
 
 ## Запуск
 
 ### Портативная версия (Windows, Linux, macOS)
 
-Скачайте архив своей системы из [последнего релиза](https://github.com/h44i/codemaptest/releases/latest). Архивы собирает workflow «Portable build» при публикации тега `v*`; его можно запустить и вручную на вкладке Actions. GitHub не всегда выделяет машину для сборки под macOS: если такого архива в релизе нет, запускайте из исходников.
+Скачайте архив своей системы из [последнего релиза](https://github.com/xxkliff/codemap/releases/latest). GitHub не всегда выделяет машину для сборки под macOS: если такого архива в релизе нет, запускайте из исходников.
 
 | Система | Архив | Запуск |
 |---|---|---|
@@ -58,13 +62,15 @@ CodeMap помогает разобраться в незнакомом Python-�
 | Linux (x86-64) | `CodeMap-portable-linux.tar.gz` | `tar -xzf ...`, затем `./CodeMap` в терминале |
 | macOS (Apple Silicon) | `CodeMap-portable-macos.zip` | распаковать, дважды щёлкнуть `start-codemap.command` |
 
-На Linux и macOS нужен установленный Git (`sudo apt install git` или `xcode-select --install`). Программа не подписана цифровой подписью, поэтому Windows SmartScreen и macOS Gatekeeper предупреждают при первом запуске: подробности в файле `ЧИТАЙ-МЕНЯ.txt` внутри архива. Сборки для Mac с процессором Intel нет: на них запускайте из исходников.
+На Linux и macOS нужен установленный Git (`sudo apt install git` или `xcode-select --install`). Программа не подписана цифровой подписью, поэтому Windows SmartScreen и macOS Gatekeeper предупреждают при первом запуске: подробности в файле `ЧИТАЙ-МЕНЯ.txt` внутри архива.
 
-При первом запуске вставьте ключ API [DeepSeek](https://platform.deepseek.com/api_keys), браузер откроется сам. Ключ, база снимков и настройки лежат рядом с программой в `settings.env` и `data`. Сменить ключ можно правкой `settings.env` или флагом `--set-key`.
+Браузер откроется сам, модель выбирается на сайте. Для облачной выберите там же сервис и модель и вставьте ключ API. Ключ, база снимков и настройки лежат рядом с программой в `settings.env` и `data`. Сменить ключ можно на стартовом экране или в меню «Модель» либо правкой `settings.env`.
 
-Какая модель отвечает, выбирается кнопкой «Модель» вверху страницы: облачная (DeepSeek или другой OpenAI-совместимый провайдер) или локальная (Ollama). Выбор сохраняется между запусками, а значение по умолчанию задаёт `CODEMAP_LLM_PROVIDER=cloud|local`. Ответы на вопросы, планирование поиска, ИИ-карта, маршрут и объяснения файлов, блоков и связей работают с обеими моделями одинаково: остальному приложению всё равно, кто ему отвечает. Для локальной модели `CODEMAP_OLLAMA_MODEL` задаёт её имя.
+Какая модель отвечает, выбирается на стартовом экране или кнопкой «Модель» вверху страницы: облачная (любой сервис с OpenAI-совместимым API: OpenAI, Gemini, OpenRouter, DeepSeek и другие), локальная (Ollama) или ваша подписка Claude либо ChatGPT. Выбор сохраняется между запусками, а значение по умолчанию задаёт `CODEMAP_LLM_PROVIDER=cloud|local|claude|codex`. Ответы на вопросы, планирование поиска, ИИ-карта, маршрут и объяснения файлов, блоков и связей работают с любой моделью одинаково: остальному приложению всё равно, кто ему отвечает. Локальную модель выбирают на сайте из установленных в Ollama, её имя хранит `CODEMAP_OLLAMA_MODEL`.
 
-Модель по умолчанию `deepseek-flash`. Другая модель или любой OpenAI-совместимый провайдер задаются в `settings.env`: `CODEMAP_LLM_BASE_URL`, `CODEMAP_LLM_MODEL`. Смысловой поиск в этом режиме отключён, поиск идёт по словам.
+Для подписки ключ API не нужен. CodeMap запускает на вашем компьютере официальную программу [Claude Code](https://code.claude.com/docs/en/setup) или [Codex CLI](https://learn.chatgpt.com/docs/codex/cli), подойдут и те, что встроены в расширения VS Code. Если вход не выполнен, нажмите «Войти» в меню «Модель»: программа откроет страницу входа в браузере, а статус на сайте обновится сам. Токены CodeMap не читает и не хранит. Модель и уровень effort выбираются там же. Запросы расходуют общий лимит подписки, каждый пользователь входит в свой аккаунт. Модель получает только текст запроса: файлы, команды и подключённые приложения ей отключены. В Docker этот вариант недоступен.
+
+Перед сохранением CodeMap отправляет облачной модели короткий пробный запрос. Те же настройки лежат в `settings.env`: `CODEMAP_LLM_API_KEY`, `CODEMAP_LLM_BASE_URL`, `CODEMAP_LLM_MODEL`. Смысловой поиск в этом режиме отключён, поиск идёт по словам.
 
 С облачной моделью ответы подробные: сначала прямой ответ, затем шаги по порядку выполнения; модель видит последние три вопроса диалога и связи между файлами из графа импортов. Каждая цитата по-прежнему проверяется по строкам снимка. Короткие ответы в одну-две фразы возвращает `CODEMAP_ANSWER_STYLE=short` в `settings.env`.
 
@@ -75,15 +81,15 @@ pip install -r requirements.txt
 python run_codemap.py
 ```
 
-Лаунчер так же спросит ключ и откроет браузер. Локально собрать архив можно командой `pip install pyinstaller && pyinstaller codemap.spec`.
+Лаунчер откроет браузер. На Windows он сразу уходит из терминала в значок возле часов: там CodeMap открывают и закрывают. Чтобы остаться в терминале, добавьте `--no-tray`. Адрес программы: [codemap.localhost](http://codemap.localhost/), виден он только на вашем компьютере. Если порт 80 занят или недоступен, в конце добавится номер: `codemap.localhost:8002`. На macOS вместо имени остаётся `127.0.0.1`. Локально собрать архив можно командой `pip install pyinstaller && pyinstaller codemap.spec`.
 
 ### Docker Compose
 
 Установите Git и запустите Docker Desktop или Docker Engine с [плагином Docker Compose](https://docs.docker.com/compose/install/).
 
 ```bash
-git clone https://github.com/h44i/codemaptest.git
-cd codemaptest
+git clone https://github.com/xxkliff/codemap.git
+cd codemap
 docker compose up --build --wait -d
 docker compose exec ollama ollama pull qwen3:4b
 docker compose exec ollama ollama pull qwen3-embedding:0.6b
@@ -101,8 +107,8 @@ Compose запускает CodeMap и Ollama. Две команды `pull` за�
 **macOS**
 
 ```bash
-git clone https://github.com/h44i/codemaptest.git
-cd codemaptest
+git clone https://github.com/xxkliff/codemap.git
+cd codemap
 python3.12 -m venv .venv
 source .venv/bin/activate
 python -m pip install -r requirements.txt
@@ -114,8 +120,8 @@ CODEMAP_OLLAMA_MODEL=qwen3:4b CODEMAP_EMBEDDING_MODEL=qwen3-embedding:0.6b pytho
 **Windows (PowerShell)**
 
 ```powershell
-git clone https://github.com/h44i/codemaptest.git
-cd codemaptest
+git clone https://github.com/xxkliff/codemap.git
+cd codemap
 py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 ollama pull qwen3:4b
@@ -161,7 +167,7 @@ npm test --prefix frontend
 | Роль | Участник | Результат | Файл |
 | --- | --- | --- | --- |
 | Аналитик | Тюрин А. В. | Требования и критерии приёмки | [docs/spec.md](docs/spec.md) |
-| Дизайнер | Козинов С. А., Сидоренко И. А. | Описание интерфейса; перед правками UI агент обязан его прочитать (см. `AGENTS.md`) | [ui.md](ui.md) |
+| Дизайнер | Козинов С. А., Сидоренко И. А. | Описание интерфейса; перед правками UI агент обязан его прочитать (см. `AGENTS.md`) | [ui.md](ui.md), [docs/ui-graph.md](docs/ui-graph.md) |
 | Разработчик | Козинов С. А., Сидоренко И. А. | Код приложения | `codemap/`, `frontend/` |
 | Тестировщик | Тюрин А. В. | Отчёт проверки | [docs/review.md](docs/review.md) |
 
@@ -173,4 +179,4 @@ npm test --prefix frontend
 
 Вызов DeepWiki из CodeMap: ответ и блок «Как вызван MCP» с сервером, инструментом и аргументами.
 
-<img src="docs/mcp-deepwiki.png" alt="Ответ DeepWiki на вопрос о проверке формата версии и аргументы вызова ask_wiki_question" width="384">
+<img src="docs/readme/deepwiki.png" alt="Ответ DeepWiki на вопрос о проверке формата версии и аргументы вызова ask_wiki_question" width="384">

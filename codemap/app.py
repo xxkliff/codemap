@@ -7,6 +7,7 @@ from contextlib import asynccontextmanager, contextmanager, suppress
 from dataclasses import dataclass, field
 from hashlib import sha256
 from pathlib import Path
+from urllib.parse import urlsplit
 from typing import Annotated, Literal
 
 from fastapi import FastAPI, Form, HTTPException, Query, Request, Response
@@ -19,7 +20,7 @@ from pygments.lexers.python import PythonLexer
 from pygments.token import Comment, Keyword, Name, Number, Operator, String
 from starlette.concurrency import run_in_threadpool
 
-from codemap import dependencies, deepwiki, execution, guide, import_jobs, qa, repository, route, search, storage
+from codemap import dependencies, deepwiki, execution, guide, import_jobs, launcher, qa, repository, route, search, storage, subscription
 from codemap import overview as graph_overview
 
 PACKAGE = Path(__file__).resolve().parent
@@ -203,8 +204,25 @@ class SourceLinesResponse(BaseModel):
 
 
 class ProviderChoice(BaseModel):
-    provider: Literal["cloud", "local", "auto"] | None = None
+    provider: Literal["cloud", "local", "claude", "codex", "auto"] | None = None
     thorough: bool | None = None
+    local_model: str | None = Field(default=None, max_length=200)
+
+
+class ServiceRequest(BaseModel):
+    base_url: str = Field(max_length=300)
+    key: str = Field(default="", max_length=300)
+    model: str = Field(default="", max_length=200)
+
+
+class OptionsRequest(BaseModel):
+    provider: Literal["claude", "codex"]
+    model: str = Field(max_length=100)
+    effort: str = Field(max_length=20)
+
+
+class LoginRequest(BaseModel):
+    provider: Literal["claude", "codex"]
 
 
 class RouteStepView(route.RouteStep):
@@ -607,11 +625,16 @@ def create_app(database: Path = DEFAULT_DATABASE) -> FastAPI:
         for name in qa.PROVIDERS:
             saved = await run_in_threadpool(storage.app_setting, database, f"llm_thorough_{name}")
             qa.choose_thorough(name, None if saved is None else saved == "1")
+        for name in qa.SUBSCRIPTIONS:
+            saved = await run_in_threadpool(storage.app_setting, database, f"llm_options_{name}")
+            if saved:
+                subscription.choose(name, *saved.split(" ", 1))
         jobs = application.state.import_jobs = import_jobs.ImportJobs(database)
         try:
             yield
         finally:
             await run_in_threadpool(jobs.close)
+            await run_in_threadpool(subscription.close)
 
     app = FastAPI(title="CodeMap", lifespan=lifespan)
     static_files = PACKAGE / "static"
@@ -624,7 +647,8 @@ def create_app(database: Path = DEFAULT_DATABASE) -> FastAPI:
     def workspace_context(request: Request, *, url: str = "", message: str = "") -> dict:
         query = request.query_params
         requested_path = query.get("file")
-        snapshot = storage.active_snapshot(database, requested_path)
+        # ?start=1 is the start page: the open repository stays as it is, it is only not shown.
+        snapshot = None if "start" in query else storage.active_snapshot(database, requested_path)
         if ("repository" in query or "sha" in query) and (
             snapshot is None or query.get("repository") != snapshot.repository or query.get("sha") != snapshot.sha
         ):
@@ -674,6 +698,10 @@ def create_app(database: Path = DEFAULT_DATABASE) -> FastAPI:
                 "route": str(request.url_for("get_route")),
                 "deepwiki": str(request.url_for("ask_deepwiki")),
                 "llm": str(request.url_for("get_llm_status")),
+                "llmLogin": str(request.url_for("start_llm_login")),
+                "llmOptions": str(request.url_for("set_llm_options")),
+                "llmService": str(request.url_for("connect_llm_service")),
+                "llmModels": str(request.url_for("list_service_models")),
                 "graphModule": str(request.url_for("static", path="import-graph.mjs").include_query_params(v=asset_revision)),
             },
         }
@@ -994,6 +1022,10 @@ def create_app(database: Path = DEFAULT_DATABASE) -> FastAPI:
     @app.put("/llm")
     def set_llm_provider(choice: ProviderChoice, response: Response) -> dict:
         response.headers["Cache-Control"] = "no-store"
+        if choice.local_model is not None:
+            if choice.local_model not in qa.local_status()[2]:
+                raise HTTPException(422, "Такая модель в Ollama не установлена.")
+            remember({"CODEMAP_OLLAMA_MODEL": choice.local_model})
         saved = {}
         if choice.provider is not None:
             qa.choose_provider(choice.provider)
@@ -1001,11 +1033,91 @@ def create_app(database: Path = DEFAULT_DATABASE) -> FastAPI:
         if choice.thorough is not None:
             qa.choose_thorough(qa.provider(), choice.thorough)
             saved[f"llm_thorough_{qa.provider()}"] = "1" if choice.thorough else "0"
+        save_choices(saved)
+        return qa.provider_status()
+
+    def save_choices(choices: dict[str, str]) -> None:
         try:
-            for name, value in saved.items():
+            for name, value in choices.items():
                 storage.save_app_setting(database, name, value)
         except sqlite3.Error:
             pass  # the choice still applies until the program is restarted
+
+    def remember(values: dict[str, str]) -> bool:
+        """Применяет настройки сразу и пишет их в settings.env. False: они действуют только до перезапуска."""
+        os.environ.update(values)
+        if not os.getenv("CODEMAP_PORTABLE"):  # only the launcher reads settings.env back
+            return False
+        try:
+            launcher.save_settings(launcher.app_dir() / launcher.SETTINGS_NAME, values)
+        except OSError:
+            return False
+        return True
+
+    def service_access(payload: ServiceRequest) -> tuple[str, str]:
+        """Адрес и ключ из формы. Сохранённый ключ подходит только к тому адресу, для которого его вводили."""
+        base_url = payload.base_url.strip().rstrip("/").removesuffix("/chat/completions")
+        try:
+            address = urlsplit(base_url)
+            schemes = {"https", "http"} if address.hostname in {"localhost", "127.0.0.1", "::1"} else {"https"}
+            valid = address.hostname and address.scheme in schemes and not (
+                address.username or address.query or address.fragment)
+        except ValueError:
+            valid = False
+        # Spaces and line breaks are refused: they would add foreign lines to settings.env.
+        if not valid or not re.fullmatch(r"[!-~]+", base_url):
+            raise HTTPException(422, "Адрес API должен начинаться с https:// (http:// только для этого компьютера).")
+        key = payload.key.strip().strip("\"'")
+        if not key and base_url == qa.cloud_url():
+            key = qa.llm_api_key()
+        if not re.fullmatch(r"[!-~]+", key):
+            raise HTTPException(422, "Вставьте ключ API этого сервиса целиком, без пробелов.")
+        return base_url, key
+
+    @app.post("/llm/models")
+    def list_service_models(payload: ServiceRequest, response: Response) -> list[str]:
+        response.headers["Cache-Control"] = "no-store"
+        try:
+            return qa.service_models(*service_access(payload))
+        except qa.ModelUnavailable as error:
+            raise HTTPException(422, error.reason) from error
+
+    @app.post("/llm/service")
+    def connect_llm_service(payload: ServiceRequest, response: Response) -> dict:
+        """Проверяет сервис коротким запросом, сохраняет его и включает облачную модель. Ключ в ответ не попадает."""
+        response.headers["Cache-Control"] = "no-store"
+        base_url, key = service_access(payload)
+        model = payload.model.strip()
+        if not re.fullmatch(r"[!-~]+", model):
+            raise HTTPException(422, "Укажите имя модели без пробелов.")
+        try:
+            qa.check_service(base_url, key, model)
+        except qa.ModelUnavailable as error:
+            raise HTTPException(422, error.reason) from error
+        saved = remember({launcher.KEY_NAME: key, "CODEMAP_LLM_BASE_URL": base_url, "CODEMAP_LLM_MODEL": model})
+        qa.choose_provider("cloud")
+        save_choices({"llm_provider": "cloud"})
+        note = "Модель ответила, подключение сохранено." if saved else "Модель ответила. Подключение действует до перезапуска."
+        return {**qa.provider_status(), "note": note}
+
+    @app.post("/llm/options")
+    def set_llm_options(choice: OptionsRequest, response: Response) -> dict:
+        """Модель и effort подписки. Какая модель отвечает, от этого не меняется."""
+        response.headers["Cache-Control"] = "no-store"
+        model = next((item for item in subscription.models(choice.provider) if item["id"] == choice.model), None)
+        if model is None or choice.effort not in model["efforts"]:
+            raise HTTPException(422, "Такой модели или уровня effort нет в списке.")
+        subscription.choose(choice.provider, choice.model, choice.effort)
+        save_choices({f"llm_options_{choice.provider}": f"{choice.model} {choice.effort}"})
+        return qa.provider_status()
+
+    @app.post("/llm/login")
+    def start_llm_login(choice: LoginRequest, response: Response) -> dict:
+        response.headers["Cache-Control"] = "no-store"
+        try:
+            subscription.login(choice.provider)
+        except subscription.SubscriptionError as error:
+            raise HTTPException(503, str(error)) from error
         return qa.provider_status()
 
     @app.get("/map/file-insight", response_model=FileInsightResponse)

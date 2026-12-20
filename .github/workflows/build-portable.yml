@@ -107,5 +107,5 @@ jobs:
         run: |
           # Three jobs race to create the release: whoever loses just uploads its archive.
           gh release create "$TAG" --repo "${{ github.repository }}" --title "$TAG" \
-            --notes "Портативные версии CodeMap для Windows, Linux и macOS: распакуйте архив и прочитайте ЧИТАЙ-МЕНЯ.txt." 2>/dev/null || true
+            --notes-file packaging/release-notes.md 2>/dev/null || true
           gh release upload "$TAG" "${{ matrix.archive }}" --repo "${{ github.repository }}" --clobber

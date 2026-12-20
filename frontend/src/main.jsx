@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { requestJson, withQuery } from './api.js';
 import { Header } from './catalog.jsx';
 import { shortUnavailableReason } from './llm.js';
+import { useModel } from './model-switch.jsx';
 import { AssistantPanel } from './panel.jsx';
 import { AppShell, StatusBar } from './shell.jsx';
 import { Workbench } from './workbench.jsx';
@@ -32,9 +33,6 @@ function App({ initial }) {
   const [graphStats, setGraphStats] = useState(null);
   const [graphSelectedPath, setGraphSelectedPath] = useState('');
   const [graphRoles, setGraphRoles] = useState(null);
-  const [llmStatus, setLlmStatus] = useState(null);
-  const [llmBusy, setLlmBusy] = useState(false);
-  const [llmError, setLlmError] = useState('');
   const [activeTab, setActiveTab] = useState('questions');
   const [center, setCenter] = useState(currentCenter);
   const [mobileView, setMobileView] = useState(initial.mobileView);
@@ -44,6 +42,8 @@ function App({ initial }) {
   const snapshot = useMemo(() => view.snapshot && ({ repository: view.snapshot.repository, sha: view.snapshot.sha }),
     [view.snapshot?.repository, view.snapshot?.sha]);
   const snapshotKey = snapshot ? `${snapshot.repository}@${snapshot.sha}` : '';
+  const llm = useModel(snapshot ? view.urls?.llm : null, Boolean(snapshot));
+  const llmStatus = llm.status;
   const panelTrigger = useRef(null);
   const panel = useRef(null);
   const resize = useRef(null);
@@ -124,6 +124,10 @@ function App({ initial }) {
   }, [snapshotKey]);
 
   useLayoutEffect(() => {
+    document.getElementById('workspace-redesign').media = snapshot ? 'all' : 'not all';
+  }, [Boolean(snapshot)]);
+
+  useLayoutEffect(() => {
     if (focusSource.current) {
       focusSource.current = false;
       const target = source.current ?? document.querySelector('.file-view .github-link');
@@ -158,35 +162,6 @@ function App({ initial }) {
   function toggleTree() {
     setTreeOpen((current) => !current);
   }
-
-  async function requestLlm(method, body) {
-    const url = currentView.current.urls?.llm;
-    if (!url) return null;
-    setLlmBusy(true);
-    setLlmError('');
-    try {
-      const { data } = await requestJson(url, { method, body });
-      setLlmStatus(data);
-      return data;
-    } catch (problem) {
-      setLlmError(problem.message);
-      return null;
-    } finally {
-      setLlmBusy(false);
-    }
-  }
-
-  useEffect(() => {
-    if (view.urls?.llm) requestLlm('GET');
-  }, [view.urls?.llm]);
-
-  const llm = useMemo(() => ({
-    status: llmStatus,
-    busy: llmBusy,
-    error: llmError,
-    refresh: () => requestLlm('GET'),
-    update: (body) => requestLlm('PUT', body),
-  }), [llmStatus, llmBusy, llmError]);
 
   function routeFor(params) {
     return withQuery(view.urls.index, { ...snapshot, file: view.selected?.path, ...params });
@@ -276,11 +251,11 @@ function App({ initial }) {
   const connText = !activeProvider
     ? 'Подключение…'
     : activeProvider.ready
-      ? `${activeProvider.id === 'cloud' ? 'Облако' : 'Локально'} · ${activeProvider.model}`
+      ? `${activeProvider.title}${activeProvider.model ? ` · ${activeProvider.model}` : ''}`
       : shortUnavailableReason(activeProvider);
   const activePath = center === 'graph' && graphSelectedPath ? graphSelectedPath : (view.selected?.path || graphSelectedPath);
   const header = (
-    <Header {...{ view, openSnapshot, panelOpen, openPanel, panelTrigger, disclosure, graphDemo, treeOpen, graphTheme }}
+    <Header {...{ view, openSnapshot, panelOpen, openPanel, panelTrigger, disclosure, graphDemo, treeOpen, graphTheme, llm }}
       onGraphTheme={setGraphTheme}
       onToggleTree={toggleTree} onTogglePanel={togglePanel}
       pending={pendingImport} recent={recent} setRecent={setRecent}

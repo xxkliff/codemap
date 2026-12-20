@@ -3,10 +3,12 @@ import os
 import re
 from typing import Annotated, Literal, TypeVar
 from urllib.error import HTTPError, URLError
+from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError
 
+from codemap import subscription
 from codemap.glossary import expand as expand_russian
 from codemap.storage import SearchChunk
 
@@ -432,8 +434,8 @@ ROUTE_TEXT_EXAMPLE = {
         "correct": 0,
     },
 }
-
-PLAN_EXAMPLE = {"keywords": ["main", "parse_args"], "paths": ["src/package/__main__.py"], "off_topic": False}
+
+PLAN_EXAMPLE = {"keywords": ["main", "parse_args"], "paths": ["src/package/__main__.py"], "off_topic": False}
 ANSWER_EXAMPLE = {
     "answer": "Короткий ответ.", "citations": [{"chunk_id": 1, "start_line": 3, "end_line": 4}], "off_topic": False,
 }
@@ -484,7 +486,8 @@ def answer_text(answer: str, verified_citations: list[ModelCitation]) -> str:
     return INLINE_CITATION.sub(remove_verified, text)
 
 
-PROVIDERS = ("cloud", "local")
+SUBSCRIPTIONS = ("claude", "codex")
+PROVIDERS = ("cloud", "local", *SUBSCRIPTIONS)
 _chosen: str | None = None
 
 
@@ -495,7 +498,8 @@ def choose_provider(name: str | None) -> None:
 
 
 def provider() -> str:
-    """Какая модель отвечает: cloud (OpenAI-совместимый API, по умолчанию DeepSeek) или local (Ollama).
+    """Какая модель отвечает: cloud (любой сервис с OpenAI-совместимым API), local (Ollama)
+    либо claude или codex (подписка через программу, в которую вошёл пользователь).
 
     Порядок: выбор в интерфейсе, затем CODEMAP_LLM_PROVIDER, иначе облако при заданном ключе и локальная модель без него.
     """
@@ -505,11 +509,11 @@ def provider() -> str:
     return "cloud" if llm_api_key() else "local"
 
 
-_thorough: dict[str, bool | None] = {"cloud": None, "local": None}
+_thorough: dict[str, bool | None] = dict.fromkeys(PROVIDERS)
 
 
 def choose_thorough(name: str, value: bool | None) -> None:
-    """Подробный режим для модели name; None возвращает значение по умолчанию (облако: да, локальная: нет)."""
+    """Подробный режим для модели name; None возвращает значение по умолчанию (локальная: нет, остальные: да)."""
     if name in _thorough:
         _thorough[name] = value
 
@@ -517,14 +521,21 @@ def choose_thorough(name: str, value: bool | None) -> None:
 def thorough() -> bool:
     """Подробный режим: планирование поиска и длинные ответы с памятью диалога. Для локальной модели он медленный."""
     choice = _thorough[provider()]
-    return choice if choice is not None else provider() == "cloud"
+    return choice if choice is not None else provider() != "local"
 
 
 def provider_problem() -> str | None:
     """Чего не хватает выбранной модели, если это можно понять без запроса к ней."""
     if provider() == "cloud" and not llm_api_key():
-        return "Ключ API не задан. Вставьте ключ DeepSeek в settings.env (CODEMAP_LLM_API_KEY) и перезапустите программу."
+        return "Ключ API не задан. Вставьте ключ на сайте в меню «Модель» или в settings.env (CODEMAP_LLM_API_KEY)."
+    if (name := provider()) in SUBSCRIPTIONS and not subscription.find(name):
+        return f"{subscription.PROGRAMS[name]} не установлена. Установите её или выберите другую модель в меню «Модель»."
     return None
+
+
+def provider_title() -> str:
+    name = provider()
+    return {"cloud": "облачная", "local": "локальная"}.get(name) or f"подписка {subscription.TITLES[name]}"
 
 
 def local_model() -> str:
@@ -539,29 +550,39 @@ def cloud_model() -> str:
     return os.getenv("CODEMAP_LLM_MODEL", "").strip() or DEFAULT_LLM_MODEL
 
 
-def local_status() -> tuple[bool, str]:
-    """Отвечает ли Ollama и установлена ли модель. Короткий запрос: статус показывается в интерфейсе."""
+def cloud_url() -> str:
+    return os.getenv("CODEMAP_LLM_BASE_URL", "").strip().rstrip("/") or DEFAULT_LLM_BASE_URL
+
+
+def local_status() -> tuple[bool, str, list[str]]:
+    """Отвечает ли Ollama, установлена ли выбранная модель и какие есть ещё. Короткий запрос: статус показывается в интерфейсе."""
     model = local_model()
     try:
         with urlopen(Request(local_url() + "/api/tags"), timeout=1.5) as response:
-            names = {item.get("name", "") for item in json.loads(response.read(1_000_000)).get("models", [])}
+            models = json.loads(response.read(1_000_000)).get("models", [])
+            names = sorted(item["name"] for item in models if item.get("name"))
     except (OSError, URLError, ValueError, AttributeError):
-        return False, "Ollama не отвечает. Запустите её (ollama serve)."
+        return False, "Ollama не отвечает. Запустите её (ollama serve).", []
     if model in names or f"{model}:latest" in names:
-        return True, f"Модель {model} установлена."
-    return False, f"Модель {model} не установлена: ollama pull {model}"
+        return True, f"Модель {model} установлена.", names
+    if names:
+        return False, "Выберите ниже одну из установленных моделей.", names
+    return False, f"Моделей пока нет. Установите любую, например: ollama pull {model}", names
 
 
 def provider_status() -> dict:
-    local_ready, local_detail = local_status()
+    local_ready, local_detail, local_models = local_status()
     cloud_ready = bool(llm_api_key())
     return {
         "active": provider(),
         "thorough": thorough(),
         "providers": [
-            {"id": "cloud", "title": "Облачная модель", "model": cloud_model(), "ready": cloud_ready,
-             "detail": f"Модель {cloud_model()}." if cloud_ready else "Ключ API не задан (CODEMAP_LLM_API_KEY в settings.env)."},
-            {"id": "local", "title": "Локальная модель", "model": local_model(), "ready": local_ready, "detail": local_detail},
+            {"id": "cloud", "title": "Облачная модель", "model": cloud_model() if cloud_ready else "", "ready": cloud_ready,
+             "detail": f"Сервис {urlsplit(cloud_url()).hostname}." if cloud_ready else "Подключите любой сервис по ключу API.",
+             "base_url": cloud_url() if cloud_ready else ""},
+            {"id": "local", "title": "Локальная модель", "model": local_model() if local_ready else "Ollama",
+             "ready": local_ready, "detail": local_detail, "models": local_models},
+            *map(subscription.status, SUBSCRIPTIONS),
         ],
     }
 
@@ -670,8 +691,9 @@ DEFAULT_OLLAMA_MODEL = "gemma4:12b"
 DEFAULT_LLM_BASE_URL = "https://api.deepseek.com"
 DEFAULT_LLM_MODEL = "deepseek-flash"
 API_ERRORS = {
-    401: "Ключ API не принят. Проверьте ключ в settings.env и перезапустите программу.",
+    401: "Ключ API не принят. Вставьте другой ключ в меню «Модель».",
     402: "На балансе API недостаточно средств. Пополните баланс на платформе провайдера.",
+    404: "Адрес API или модель не найдены. Проверьте их в меню «Модель».",
     403: "Доступ к API запрещён. Проверьте ключ и доступность сервиса в вашей стране.",
     429: "Слишком много запросов к API. Повторите чуть позже.",
 }
@@ -694,6 +716,9 @@ def request_model(
                 schema, system_prompt, prompt, context_length=context_length, output_length=output_length,
                 timeout=timeout,
             )
+    elif provider() in SUBSCRIPTIONS:
+        def call() -> Model:
+            return request_subscription(provider(), schema, system_prompt, prompt, example=example, timeout=timeout)
     else:
         def call() -> Model:
             return request_openai_compatible(
@@ -706,25 +731,60 @@ def request_model(
         return call()
 
 
-def request_openai_compatible(
-    schema: type[Model], system_prompt: str, prompt: dict, *, output_length: int, example: dict,
-    timeout: int | None = None,
-) -> Model:
-    base_url = os.getenv("CODEMAP_LLM_BASE_URL", "").strip().rstrip("/") or DEFAULT_LLM_BASE_URL
-    # DeepSeek's JSON mode needs the word "json" and an example in the prompt; the schema is enforced below.
-    instructions = (
+def json_instructions(schema: type[Model], system_prompt: str, example: dict) -> str:
+    return (
         f"{system_prompt}\nВерни ответ только как json-объект без пояснений вне него. "
         f"Схема json: {json.dumps(schema.model_json_schema(), ensure_ascii=False)}\n"
         f"Пример формата: {json.dumps(example, ensure_ascii=False)}"
     )
+
+
+def request_subscription(
+    name: str, schema: type[Model], system_prompt: str, prompt: dict, *, example: dict, timeout: int | None = None,
+) -> Model:
+    text = f"{json_instructions(schema, system_prompt, example)}\nДанные: {json.dumps(prompt, ensure_ascii=False)}"
+    try:
+        answer = subscription.ask(name, text, timeout or 300)
+    except subscription.SubscriptionError as error:
+        raise ModelUnavailable(str(error)) from error
+    try:
+        return parse_object(schema, answer)
+    except ValidationError as error:
+        raise InvalidModelResponse from error
+
+
+def parse_object(schema: type[Model], answer: str) -> Model:
+    """Без режима JSON модель иногда оборачивает объект в ```json или добавляет фразу."""
+    return schema.model_validate_json(answer[answer.find("{"):answer.rfind("}") + 1])
+
+
+# Services share the protocol but not every parameter: what a model refuses is remembered and not sent to it again.
+OPTIONAL_PARAMETERS = ("max_tokens", "temperature", "response_format", "thinking")
+REASONING_TOKENS = 16_000
+_rejected: dict[tuple[str, str], set[str]] = {}
+
+
+class ParameterRejected(Exception):
+    def __init__(self, message: str):
+        super().__init__(message)
+        self.message = message
+
+
+def request_openai_compatible(
+    schema: type[Model], system_prompt: str, prompt: dict, *, output_length: int, example: dict,
+    timeout: int | None = None, service: tuple[str, str, str] | None = None,
+) -> Model:
+    """service (адрес, ключ, модель) нужен для проверки до сохранения; без него берётся подключённый сервис."""
+    base_url, key, model = service or (cloud_url(), llm_api_key(), cloud_model())
     payload = {
-        "model": cloud_model(),
+        "model": model,
         "stream": False,
         "temperature": 0,
         "max_tokens": output_length,
         "response_format": {"type": "json_object"},
         "messages": [
-            {"role": "system", "content": instructions},
+            # DeepSeek's JSON mode needs the word "json" and an example in the prompt; the schema is enforced below.
+            {"role": "system", "content": json_instructions(schema, system_prompt, example)},
             {"role": "user", "content": json.dumps(prompt, ensure_ascii=False)},
         ],
     }
@@ -732,25 +792,82 @@ def request_openai_compatible(
     disable_thinking = os.getenv("CODEMAP_LLM_DISABLE_THINKING", "").strip().lower()
     if disable_thinking in {"1", "true", "yes"} or (not disable_thinking and "deepseek" in base_url):
         payload["thinking"] = {"type": "disabled"}
+    rejected = _rejected.setdefault((base_url, model), set())
+    while True:
+        for name in rejected & payload.keys():
+            value = payload.pop(name)
+            if name == "max_tokens":  # newer OpenAI models count their reasoning in this limit too
+                payload["max_completion_tokens"] = value + REASONING_TOKENS
+        try:
+            raw = call_service(base_url + "/chat/completions", key, payload, timeout or 120)
+            break
+        except ParameterRejected as error:
+            name = next((item for item in OPTIONAL_PARAMETERS if item in payload and item in error.message), None)
+            if name is None:
+                raise ModelUnavailable(f"Сервис не принял запрос: {error.message[:200]}") from error
+            rejected.add(name)
+
+    try:
+        return parse_object(schema, json.loads(raw)["choices"][0]["message"]["content"])
+    except (KeyError, IndexError, TypeError, AttributeError, ValidationError, ValueError) as error:
+        raise InvalidModelResponse from error
+
+
+def call_service(url: str, key: str, payload: dict | None, timeout: int) -> bytes:
     try:
         request = Request(
-            base_url + "/chat/completions",
-            method="POST",
-            data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
-            headers={"Content-Type": "application/json", "Authorization": f"Bearer {llm_api_key()}"},
+            url, method="GET" if payload is None else "POST",
+            data=None if payload is None else json.dumps(payload, ensure_ascii=False).encode("utf-8"),
+            # Some services turn away the default name of urllib.
+            headers={"Content-Type": "application/json", "Authorization": f"Bearer {key}", "User-Agent": "CodeMap"},
         )
-        with urlopen(request, timeout=timeout or 120) as response:
-            raw = response.read(1_000_000)
+        with urlopen(request, timeout=timeout) as response:
+            return response.read(5_000_000)
     except HTTPError as error:
+        message = service_message(error)
+        if error.code in {400, 422}:
+            if "api key" in message.lower():  # Gemini answers 400 to a wrong key
+                raise ModelUnavailable(API_ERRORS[401]) from error
+            raise ParameterRejected(message) from error
         raise ModelUnavailable(API_ERRORS.get(error.code, f"Сервис модели ответил ошибкой {error.code}.")) from error
     except (OSError, URLError, ValueError) as error:
         raise ModelUnavailable("Нет соединения с API модели. Проверьте интернет и повторите запрос.") from error
 
+
+def service_message(error: HTTPError) -> str:
     try:
-        content = json.loads(raw)["choices"][0]["message"]["content"]
-        return schema.model_validate_json(content)
-    except (KeyError, IndexError, TypeError, ValidationError, ValueError) as error:
-        raise InvalidModelResponse from error
+        text = error.read(20_000).decode("utf-8", "replace")
+    except (OSError, ValueError, AttributeError):
+        return ""
+    try:
+        data = json.loads(text)
+        return str((data[0] if isinstance(data, list) else data)["error"]["message"])
+    except (ValueError, KeyError, IndexError, TypeError):
+        return text
+
+
+def service_models(base_url: str, key: str) -> list[str]:
+    """Имена моделей, которые сервис отдаёт по этому ключу."""
+    try:
+        data = json.loads(call_service(base_url + "/models", key, None, 20))["data"]
+        return sorted(str(item["id"]) for item in data)
+    except (ParameterRejected, ValueError, KeyError, TypeError) as error:
+        raise ModelUnavailable("Сервис не отдаёт список моделей. Введите имя модели вручную.") from error
+
+
+class ServiceCheck(BaseModel):
+    ok: bool
+
+
+def check_service(base_url: str, key: str, model: str) -> None:
+    """Короткий настоящий запрос проверяет всё сразу: адрес, ключ, баланс и имя модели."""
+    try:
+        request_openai_compatible(
+            ServiceCheck, "Это проверка связи. Поле ok равно true.", {}, output_length=50, example={"ok": True},
+            timeout=60, service=(base_url, key, model),
+        )
+    except InvalidModelResponse as error:
+        raise ModelUnavailable("Модель ответила не в том формате. Выберите другую модель.") from error
 
 
 def explain_file(

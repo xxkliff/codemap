@@ -8,26 +8,28 @@ import sys
 import threading
 import time
 import webbrowser
+from importlib.util import find_spec
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from urllib.error import HTTPError, URLError
-from urllib.request import Request, urlopen
 
 SETTINGS_NAME = "settings.env"
 KEY_NAME = "CODEMAP_LLM_API_KEY"
-KEY_PAGE = "https://platform.deepseek.com/api_keys"
-PREFERRED_PORT = 8002
+# Browsers open *.localhost on this computer by themselves; Safari may not, so macOS keeps the number.
+SITE_HOST = "127.0.0.1" if sys.platform == "darwin" else "codemap.localhost"
+PREFERRED_PORTS = (80, 8002)  # with port 80 the address has no number at the end
+START_PAGE = "?start=1"  # a launch opens the start page, not the repository that was open last
+NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)  # Windows only: without it git opens a console window
 SELF_CHECK_REPOSITORY = "https://github.com/octocat/Hello-World.git"
 SETTINGS_TEMPLATE = f"""# Настройки CodeMap. Файл можно править в Блокноте, после правки перезапустите программу.
-# Ключ API DeepSeek (получить: {KEY_PAGE}):
+# Облачная модель: любой сервис с OpenAI-совместимым API. Ключ, адрес и модель проще заполнить на сайте.
 {KEY_NAME}=
-# Необязательно: другая модель или другой провайдер с OpenAI-совместимым API.
-# CODEMAP_LLM_BASE_URL=https://api.deepseek.com
-# CODEMAP_LLM_MODEL=deepseek-flash
-# Какая модель отвечает: cloud (DeepSeek по ключу) или local (Ollama на этом компьютере).
+# CODEMAP_LLM_BASE_URL=https://адрес-сервиса/v1
+# CODEMAP_LLM_MODEL=имя-модели
+# Какая модель отвечает: cloud (сервис по ключу), local (Ollama на этом компьютере),
+# claude или codex (ваша подписка Claude или ChatGPT, ключ не нужен).
 # Переключать можно и в программе, кнопкой «Модель» вверху; здесь задаётся значение по умолчанию.
 # CODEMAP_LLM_PROVIDER=cloud
-# CODEMAP_OLLAMA_MODEL=qwen3:4b
+# CODEMAP_OLLAMA_MODEL=имя-модели-в-Ollama
 """
 
 
@@ -58,70 +60,18 @@ def load_settings(path: Path) -> None:
             os.environ[name] = value
 
 
-def save_key(path: Path, key: str) -> None:
+def save_settings(path: Path, values: dict[str, str]) -> None:
+    """Меняет в файле только названные настройки; остальные строки и пояснения остаются."""
     lines = path.read_text(encoding="utf-8", errors="replace").splitlines() if path.is_file() else []
     if not lines:
         lines = SETTINGS_TEMPLATE.splitlines()
-    replaced = False
-    for index, line in enumerate(lines):
-        if line.strip().lstrip("﻿").startswith(f"{KEY_NAME}="):
-            lines[index] = f"{KEY_NAME}={key}"
-            replaced = True
-    if not replaced:
-        lines.append(f"{KEY_NAME}={key}")
+    for name, value in values.items():
+        found = [index for index, line in enumerate(lines) if line.strip().lstrip("\ufeff").startswith(f"{name}=")]
+        for index in found:
+            lines[index] = f"{name}={value}"
+        if not found:
+            lines.append(f"{name}={value}")
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
-
-
-def mask(key: str) -> str:
-    return f"{key[:3]}…{key[-4:]}" if len(key) > 10 else "***"
-
-
-def check_key(key: str, base_url: str) -> bool | None:
-    """True — ключ принят, False — отклонён (401), None — проверить не удалось."""
-    request = Request(base_url.rstrip("/") + "/models", headers={"Authorization": f"Bearer {key}"})
-    try:
-        with urlopen(request, timeout=15):
-            return True
-    except HTTPError as error:
-        return False if error.code == 401 else None
-    except (OSError, URLError, ValueError):
-        return None
-
-
-def interactive() -> bool:
-    """Есть ли живой терминал. На Windows NUL (stdin=DEVNULL) тоже выглядит как терминал, поэтому ввод ещё и защищён."""
-    try:
-        return bool(sys.stdin) and sys.stdin.isatty()
-    except (ValueError, OSError):
-        return False
-
-
-def prompt_for_key(path: Path) -> bool:
-    """Просит ключ у пользователя и сохраняет его. False — пользователь пропустил ввод."""
-    base_url = os.environ.get("CODEMAP_LLM_BASE_URL", "").strip() or "https://api.deepseek.com"
-    print("\nДля ответов на вопросы и ИИ-карты нужен ключ API DeepSeek.")
-    print(f"Получить его можно здесь: {KEY_PAGE}")
-    print("Ввод ключа можно пропустить (Enter): импорт, поиск по словам и граф импортов работают и без него.")
-    for _ in range(3):
-        try:
-            key = input("\nВставьте ключ API и нажмите Enter: ").strip().strip("\"'")
-        except (EOFError, KeyboardInterrupt):
-            print()
-            return False
-        if not key:
-            return False
-        verdict = check_key(key, base_url)
-        if verdict is False:
-            print("Ключ не принят сервисом. Проверьте, что скопировали его целиком.")
-            continue
-        if verdict is None:
-            print("Не удалось проверить ключ (нет связи с сервисом). Сохраняю как есть.")
-        save_key(path, key)
-        os.environ[KEY_NAME] = key
-        print(f"Ключ {mask(key)} сохранён в {path.name}.")
-        return True
-    print("Ключ не введён. Его можно добавить позже в файл settings.env.")
-    return False
 
 
 def use_bundled_git(root: Path) -> None:
@@ -138,7 +88,9 @@ def use_bundled_git(root: Path) -> None:
 def git_works() -> bool:
     """Git должен не только существовать: на macOS без Command Line Tools /usr/bin/git лишь предлагает установку."""
     try:
-        return subprocess.run(["git", "--version"], capture_output=True, timeout=20).returncode == 0
+        return subprocess.run(
+            ["git", "--version"], capture_output=True, timeout=20, creationflags=NO_WINDOW,
+        ).returncode == 0
     except (OSError, subprocess.SubprocessError):
         return False
 
@@ -151,8 +103,21 @@ def git_help() -> str:
     return "Установите Git с https://git-scm.com/download/win или положите папку git рядом с программой."
 
 
-def free_port(preferred: int = PREFERRED_PORT) -> int:
-    for port in (preferred, 0):
+def site_url(port: int) -> str:
+    return f"http://{SITE_HOST}/" if port == 80 else f"http://{SITE_HOST}:{port}/"
+
+
+def answers(port: int) -> bool:
+    """Windows даёт занять порт поверх чужого сервера на 0.0.0.0, поэтому одной пробы bind мало."""
+    with socket.socket() as probe:
+        probe.settimeout(.3)
+        return probe.connect_ex(("127.0.0.1", port)) == 0
+
+
+def free_port(*preferred: int) -> int:
+    for port in (*preferred, 0):
+        if port and answers(port):
+            continue
         with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
             try:
                 probe.bind(("127.0.0.1", port))
@@ -206,7 +171,9 @@ def self_check(root: Path) -> int:
         return str(data)
 
     def git_version() -> str:
-        output = subprocess.run(["git", "--version"], capture_output=True, text=True, timeout=30, check=True)
+        output = subprocess.run(
+            ["git", "--version"], capture_output=True, text=True, timeout=30, check=True, creationflags=NO_WINDOW,
+        )
         return output.stdout.strip()
 
     def clone() -> str:
@@ -236,13 +203,31 @@ def quiet_connection_resets() -> None:
 
 
 def tray_wanted(arguments: argparse.Namespace) -> bool:
-    """Собранная Windows-версия без консоли (CodeMap.exe) живёт в трее; CodeMap-console.exe и запуск из исходников нет."""
+    """На Windows CodeMap живёт в трее; с консолью работают CodeMap-console.exe, --no-tray и запуск без pystray."""
     if arguments.no_tray or arguments.self_check:
         return False
     if arguments.tray:
         return True
-    frozen = getattr(sys, "frozen", False)
-    return bool(frozen and sys.platform == "win32" and "console" not in Path(sys.executable).stem.lower())
+    if sys.platform != "win32":
+        return False
+    if getattr(sys, "frozen", False):
+        return "console" not in Path(sys.executable).stem.lower()
+    # Without an icon a program with no window could not be closed.
+    return bool(find_spec("pystray") and find_spec("PIL"))
+
+
+def leave_console(root: Path, argv: list[str]) -> bool:
+    """Запуск из исходников через python.exe: передаёт работу pythonw.exe, у которого нет окна, и освобождает терминал."""
+    windowless = Path(sys.executable).with_name("pythonw.exe")
+    if sys.platform != "win32" or getattr(sys, "frozen", False) or Path(sys.executable).stem.lower() == "pythonw" \
+            or not windowless.is_file():
+        return False
+    subprocess.Popen(
+        [str(windowless), str(root / "run_codemap.py"), *argv], cwd=root, close_fds=True,
+        stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        creationflags=subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP,
+    )
+    return True
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -250,10 +235,9 @@ def main(argv: list[str] | None = None) -> int:
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(errors="replace")
     parser = argparse.ArgumentParser(prog="CodeMap", description="CodeMap — изучение Python-репозиториев GitHub")
-    parser.add_argument("--set-key", action="store_true", help="ввести ключ API заново")
     parser.add_argument("--no-browser", action="store_true", help="не открывать браузер автоматически")
     parser.add_argument(
-        "--port", type=int, default=PREFERRED_PORT, help=f"предпочтительный порт (по умолчанию {PREFERRED_PORT})",
+        "--port", type=int, help=f"предпочтительный порт (по умолчанию {PREFERRED_PORTS[0]}, если занят — {PREFERRED_PORTS[1]})",
     )
     parser.add_argument("--tray", action="store_true", help="работать значком в трее, без окна консоли")
     parser.add_argument("--no-tray", action="store_true", help="не использовать трей (обычный запуск в консоли)")
@@ -261,6 +245,10 @@ def main(argv: list[str] | None = None) -> int:
     arguments = parser.parse_args(argv)
 
     root = app_dir()
+    tray = tray_wanted(arguments)
+    if tray and leave_console(root, sys.argv[1:] if argv is None else argv):
+        print("CodeMap работает значком возле часов, терминал можно закрыть. Журнал: data/codemap.log")
+        return 0
     settings = root / SETTINGS_NAME
     os.environ["CODEMAP_PORTABLE"] = "1"
     use_bundled_git(root)
@@ -273,7 +261,6 @@ def main(argv: list[str] | None = None) -> int:
     if not settings.is_file():
         settings.write_text(SETTINGS_TEMPLATE, encoding="utf-8")
     load_settings(settings)
-    tray = tray_wanted(arguments)
     if tray:
         from codemap import tray as tray_module
 
@@ -281,16 +268,9 @@ def main(argv: list[str] | None = None) -> int:
         existing = tray_module.running_url(root / "data")
         if existing:
             if not arguments.no_browser:
-                webbrowser.open(existing)
+                webbrowser.open(existing + START_PAGE)
             return 0
         tray_module.redirect_output(root / "data" / tray_module.LOG_NAME)
-    if (arguments.set_key or not os.environ.get(KEY_NAME)) and interactive() and not tray:
-        prompt_for_key(settings)
-    if not os.environ.get(KEY_NAME):
-        print(
-            f"\nКлюч API не задан: будет использоваться локальная модель (Ollama), если она запущена. "
-            f"Для облачной модели добавьте ключ в {settings} и перезапустите."
-        )
     if not git_works():
         print(f"\nGit не найден или не работает: импорт репозиториев не заработает. {git_help()}")
 
@@ -300,20 +280,20 @@ def main(argv: list[str] | None = None) -> int:
 
     quiet_connection_resets()
 
-    port = free_port(arguments.port)
-    url = f"http://127.0.0.1:{port}/"
+    port = free_port(*(PREFERRED_PORTS if arguments.port is None else (arguments.port,)))
+    url = site_url(port)
     application = create_app(root / "data" / "codemap.sqlite3")
     if tray:
         from codemap import qa
 
         quiet_connection_resets()
         return tray_module.run(
-            application, port=port, root=root, open_browser=not arguments.no_browser,
-            provider_title=lambda: "облачная" if qa.provider() == "cloud" else "локальная",
+            application, port=port, root=root, first_page=None if arguments.no_browser else url + START_PAGE,
+            provider_title=qa.provider_title,
         )
     print(f"\nCodeMap запущен: {url}\nЧтобы остановить, закройте это окно или нажмите Ctrl+C.\n", flush=True)
     if not arguments.no_browser:
-        open_browser_when_ready(url, port)
+        open_browser_when_ready(url + START_PAGE, port)
     uvicorn.run(application, host="127.0.0.1", port=port, log_level="warning")
     return 0
 

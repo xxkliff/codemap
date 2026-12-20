@@ -61,7 +61,6 @@ function Questions({ snapshot, urls, active, openSource, selected, graphDemo = f
   const [wikiPending, setWikiPending] = useState(false);
   const [modelMenuOpen, setModelMenuOpen] = useState(false);
   const [modeMenuOpen, setModeMenuOpen] = useState(false);
-  const [showModelSetup, setShowModelSetup] = useState(false);
   const body = useRef(null);
   const input = useRef(null);
   const send = useRef(null);
@@ -154,7 +153,6 @@ function Questions({ snapshot, urls, active, openSource, selected, graphDemo = f
     const outside = (event) => {
       if (modelMenuOpen && !modelMenuRef.current?.contains(event.target)) {
         setModelMenuOpen(false);
-        setShowModelSetup(false);
       }
       if (modeMenuOpen && !modeMenuRef.current?.contains(event.target)) {
         setModeMenuOpen(false);
@@ -170,33 +168,39 @@ function Questions({ snapshot, urls, active, openSource, selected, graphDemo = f
   const activeFormatted = activeProvider ? formatModelName(activeProvider.model) : null;
   const cloudProviders = llmStatus?.providers.filter((item) => item.id === 'cloud') ?? [];
   const localProviders = llmStatus?.providers.filter((item) => item.id === 'local') ?? [];
-  const thorough = Boolean(llmStatus?.thorough);
+  const subscriptions = llmStatus?.providers.filter((item) => item.kind === 'subscription') ?? [];
+  const thorough = llm?.thoroughPending ?? Boolean(llmStatus?.thorough);
 
   function toggleModelMenu() {
     const next = !modelMenuOpen;
     setModeMenuOpen(false);
     setModelMenuOpen(next);
-    if (!next) setShowModelSetup(false);
-    else llm?.refresh?.();
+    if (next) llm?.refresh();
   }
 
   function toggleModeMenu() {
     setModelMenuOpen(false);
-    setShowModelSetup(false);
     setModeMenuOpen(!modeMenuOpen);
   }
 
   async function selectProvider(id) {
     if (!llm || llm.busy) return;
-    if (llmStatus?.active !== id) await llm.update({ provider: id });
+    if (llmStatus?.active !== id && !await llm.change('PUT', { provider: id })) return;
     setModelMenuOpen(false);
-    setShowModelSetup(false);
   }
 
   async function selectMode(nextThorough) {
     if (!llm || llm.busy) return;
-    if (Boolean(llmStatus?.thorough) !== nextThorough) await llm.update({ thorough: nextThorough });
+    if (thorough !== nextThorough && !await llm.change('PUT', { thorough: nextThorough })) return;
     setModeMenuOpen(false);
+  }
+
+  function openModelSettings() {
+    const button = document.getElementById('workspace-model-settings');
+    if (!button) return;
+    setModelMenuOpen(false);
+    button.focus();
+    if (button.getAttribute('aria-expanded') === 'false') button.click();
   }
 
   function useStarter(prompt) {
@@ -224,7 +228,7 @@ function Questions({ snapshot, urls, active, openSource, selected, graphDemo = f
         <Icon name={item.id === 'cloud' ? 'cloud' : 'diamond'} className="popover-item-icon" strokeWidth={1.5} />
         <span className="popover-item-body">
           <span className="popover-item-title">
-            <span>{formatted.full}</span>
+            <span>{item.model ? formatted.full : item.title}</span>
             <i className="model-dot" data-ready={String(item.ready)} aria-hidden="true" />
           </span>
           {!item.ready && <span className="popover-item-warn">{reason}</span>}
@@ -280,7 +284,6 @@ function Questions({ snapshot, urls, active, openSource, selected, graphDemo = f
                       if (event.key === 'Escape' && modelMenuOpen) {
                         event.stopPropagation();
                         setModelMenuOpen(false);
-                        setShowModelSetup(false);
                         event.currentTarget.querySelector('.composer-picker')?.focus();
                       }
                     }}>
@@ -290,7 +293,7 @@ function Questions({ snapshot, urls, active, openSource, selected, graphDemo = f
                         onClick={toggleModelMenu}>
                         <i className="model-dot" data-ready={activeProvider ? String(activeProvider.ready) : undefined} aria-hidden="true" />
                         <Icon name={activeProvider?.id === 'cloud' ? 'cloud' : 'diamond'} className="picker-icon" strokeWidth={1.5} />
-                        <span className="picker-label">{activeFormatted ? activeFormatted.name : 'Модель'}</span>
+                        <span className="picker-label">{activeProvider?.model ? activeFormatted.name : (activeProvider?.title ?? 'Модель')}</span>
                         <Icon name="chevronDown" className="picker-chevron" strokeWidth={1.5} />
                       </button>
                       {modelMenuOpen && (
@@ -308,25 +311,20 @@ function Questions({ snapshot, urls, active, openSource, selected, graphDemo = f
                               {localProviders.map(renderProviderItem)}
                             </div>
                           )}
+                          {subscriptions.length > 0 && (
+                            <div className="popover-group">
+                              <div className="popover-group-label">Подписки</div>
+                              {subscriptions.map(renderProviderItem)}
+                            </div>
+                          )}
                           {llm?.error && <p className="popover-error" role="alert">{llm.error}</p>}
                           <div className="popover-divider" role="separator" />
-                          <button type="button" className="popover-item popover-settings-btn"
-                            aria-expanded={showModelSetup}
-                            onClick={() => setShowModelSetup((value) => !value)}>
+                          <button type="button" className="popover-item popover-settings-btn" onClick={openModelSettings}>
                             <Icon name="settings" className="popover-item-icon" strokeWidth={1.5} />
                             <span className="popover-item-body">
                               <span className="popover-item-title">Настройки моделей</span>
                             </span>
-                            <Icon name="chevronDown" className={`popover-setup-chevron${showModelSetup ? ' is-open' : ''}`} strokeWidth={1.5} />
                           </button>
-                          {showModelSetup && (
-                            <div className="popover-setup-info">
-                              {llmStatus?.providers.map((item) => (
-                                <p key={item.id}><strong>{item.title}:</strong> {item.detail}</p>
-                              ))}
-                              <p className="popover-scope-note">Выбор модели действует глобально для всех ИИ-функций.</p>
-                            </div>
-                          )}
                         </div>
                       )}
                     </div>
@@ -349,6 +347,7 @@ function Questions({ snapshot, urls, active, openSource, selected, graphDemo = f
                       {modeMenuOpen && (
                         <div id="composer-mode-menu" className="composer-popover mode-popover" role="menu" aria-label="Режим ответа">
                           <div className="popover-header">Режим ответа</div>
+                          {llm?.error && <p className="popover-error" role="alert">{llm.error}</p>}
                           <button type="button" role="menuitemradio" aria-checked={!thorough}
                             className="popover-item" disabled={llm?.busy} onClick={() => selectMode(false)}>
                             <span className="popover-item-body">
