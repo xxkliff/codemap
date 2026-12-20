@@ -22,8 +22,10 @@
  * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
  * SOFTWARE.
  */
+import { useState } from 'react';
 import { Fragments, Icon } from './icons.jsx';
 import { followLink } from './api.js';
+import { Tooltip } from './ui.jsx';
 
 function InlineCode({ text }) {
   return text.split(/`([^`\n]+)`/).map((fragment, index) => (
@@ -179,40 +181,181 @@ export function HistoryEntries({ entries, openSource, selected }) {
   ));
 }
 
-export function MapEntries({ groups, openSource }) {
+export function MapEntries({ groups, openSource, graphDemo = false, roles = null }) {
+  if (!graphDemo) {
+    return groups.map(({ name, description, sources }, index) => (
+      <Entry key={`${name}-${index}`} title={name} text={description} sources={sources} openSource={openSource} />
+    ));
+  }
   return groups.map(({ name, description, sources }, index) => (
-    <Entry key={`${name}-${index}`} title={name} text={description} sources={sources} openSource={openSource} />
+    <CollapsibleMapSection key={`${name}-${index}`} title={name} count={sources.length} description={description} defaultOpen={index < 3}>
+      <ul className="map-rows" role="list">
+        {sources.map((source) => (
+          <MapRow key={source.file_url} source={source} openSource={openSource} roles={roles} prefix={commonFolderPrefix(sources.map((item) => item.path))} />
+        ))}
+      </ul>
+    </CollapsibleMapSection>
   ));
 }
 
-export function SearchResults({ hits, openSource }) {
-  return hits.map((hit) => (
-    <SourceItem key={hit.file_url} source={hit} openSource={openSource} heading>
-      <pre className="search-preview"><code><Fragments parts={hit.fragments} /></code></pre>
-    </SourceItem>
-  ));
+export function SearchResults({ hits, openSource, graphDemo = false, roles = null }) {
+  if (!graphDemo) {
+    return hits.map((hit) => (
+      <SourceItem key={hit.file_url} source={hit} openSource={openSource} heading>
+        <pre className="search-preview"><code><Fragments parts={hit.fragments} /></code></pre>
+      </SourceItem>
+    ));
+  }
+  return hits.map((hit) => {
+    const lines = hit.start_line === hit.end_line ? String(hit.start_line) : `${hit.start_line}–${hit.end_line}`;
+    const slash = hit.path.lastIndexOf('/');
+    const folder = slash >= 0 ? hit.path.slice(0, slash) : '';
+    const fileName = hit.path.slice(slash + 1);
+    const role = roles?.get?.(hit.path);
+    return (
+      <li className="search-result-card" key={hit.file_url}>
+        <div className="search-result-head">
+          <a className="search-result-link" href={hit.file_url} onClick={(event) => followLink(event, openSource)}>
+            {role ? <i className={`map-role-dot role-dot role-${role}`} aria-hidden="true" /> : <Icon name="file" className="search-result-icon" strokeWidth={1.5} />}
+            <span className="search-result-meta">
+              <span className="search-result-file">{fileName}</span>
+              {folder && <span className="search-result-folder">{folder}</span>}
+            </span>
+            <code className="search-result-lines">{lines}</code>
+          </a>
+          <Tooltip content="Открыть на GitHub" side="left">
+            <a className="search-result-gh" href={hit.github_url} target="_blank" rel="noopener noreferrer"
+              aria-label={`Открыть на GitHub ${hit.path}, строки ${lines}`}>
+              <Icon name="external" strokeWidth={1.5} />
+            </a>
+          </Tooltip>
+        </div>
+        <pre className="search-preview"><code><Fragments parts={hit.fragments} /></code></pre>
+      </li>
+    );
+  });
+}
+
+function commonFolderPrefix(paths) {
+  const dirs = paths.map((p) => {
+    const idx = p.lastIndexOf('/');
+    return idx >= 0 ? p.slice(0, idx).split('/') : [];
+  });
+  if (dirs.length < 2) return '';
+  let shared = dirs[0];
+  for (let i = 1; i < dirs.length && shared.length; i += 1) {
+    let k = 0;
+    while (k < shared.length && k < dirs[i].length && shared[k] === dirs[i][k]) k += 1;
+    shared = shared.slice(0, k);
+  }
+  return shared.length ? `${shared.join('/')}/` : '';
+}
+
+function CollapsibleMapSection({ title, count, description, ordered = false, defaultOpen = true, children }) {
+  const [open, setOpen] = useState(defaultOpen);
+  return (
+    <section className={`map-section${open ? ' is-open' : ''}`}>
+      <button className="map-section-toggle" type="button" aria-expanded={open} onClick={() => setOpen((value) => !value)}>
+        <Icon name="chevron" className="map-section-chevron" strokeWidth={1.5} />
+        <span className="map-section-title">{title}</span>
+        {count > 0 && <span className="map-section-count">{count}</span>}
+      </button>
+      {open && (
+        <div className="map-section-body">
+          {description && <p className="map-section-desc"><InlineCode text={description} /></p>}
+          {ordered ? <div className="map-ordered-wrap">{children}</div> : children}
+        </div>
+      )}
+    </section>
+  );
+}
+
+function MapRow({ source, description, openSource, roles, prefix = '', index = null }) {
+  const lines = source.start_line === source.end_line ? String(source.start_line) : `${source.start_line}–${source.end_line}`;
+  const slash = source.path.lastIndexOf('/');
+  const fileName = source.path.slice(slash + 1);
+  const rawFolder = slash >= 0 ? source.path.slice(0, slash + 1) : '';
+  const relFolder = prefix && rawFolder.startsWith(prefix) ? rawFolder.slice(prefix.length) : rawFolder;
+  const trimmedFolder = relFolder.replace(/\/$/, '');
+  const role = roles?.get?.(source.path);
+
+  return (
+    <li className="map-row">
+      <div className="map-row-main">
+        <Tooltip content={source.path} side="left" delay={500}>
+          <a className="map-row-link" href={source.file_url} onClick={(event) => followLink(event, openSource)}>
+            {index !== null
+              ? <span className="map-row-index">{index}</span>
+              : role
+                ? <i className={`map-role-dot role-dot role-${role}`} aria-hidden="true" />
+                : <Icon name="file" className="map-row-icon" strokeWidth={1.5} />}
+            <span className="map-row-text">
+              <span className="map-row-file-line">
+                <span className="map-row-file">{fileName}</span>
+                {trimmedFolder && <span className="map-row-folder">{trimmedFolder}</span>}
+              </span>
+              {description && <span className="map-row-desc"><InlineCode text={description} /></span>}
+            </span>
+            <code className="map-row-lines">{lines}</code>
+          </a>
+        </Tooltip>
+        <Tooltip content="Открыть на GitHub" side="left">
+          <a className="map-row-gh" href={source.github_url} target="_blank" rel="noopener noreferrer"
+            aria-label={`Открыть на GitHub ${source.path}, строки ${lines}`}>
+            <Icon name="external" strokeWidth={1.5} />
+          </a>
+        </Tooltip>
+      </div>
+    </li>
+  );
 }
 
 const guideSections = [
   ['entry_points', 'Точки входа', 'ul'],
-  ['central_modules', 'Центральные модули', 'ul'],
+  ['central_modules', 'Ключевые модули', 'ul'],
   ['reading_order', 'Порядок чтения', 'ol'],
 ];
 
-export function GuideResults({ guide, openSource }) {
+export function GuideResults({ guide, openSource, graphDemo = false, roles = null }) {
+  if (!graphDemo) {
+    return guideSections.map(([key, title, List]) => {
+      const items = guide[key];
+      if (!items.length) return null;
+
+      return (
+        <section className="question-entry" key={key}>
+          <h3>{title === 'Ключевые модули' ? 'Центральные модули' : title}</h3>
+          <List className="question-sources" role="list">
+            {items.map(({ source, description }) => (
+              <SourceItem key={source.file_url} source={source} openSource={openSource} description={description} />
+            ))}
+          </List>
+        </section>
+      );
+    });
+  }
+  const allPaths = guideSections.flatMap(([key]) => (guide[key] ?? []).map((item) => item.source.path));
+  const shared = commonFolderPrefix(allPaths);
   return guideSections.map(([key, title, List]) => {
     const items = guide[key];
     if (!items.length) return null;
-
+    const isOrdered = List === 'ol';
     return (
-      <section className="question-entry" key={key}>
-        <h3>{title}</h3>
-        <List className="question-sources" role="list">
-          {items.map(({ source, description }) => (
-            <SourceItem key={source.file_url} source={source} openSource={openSource} description={description} />
+      <CollapsibleMapSection key={key} title={title} count={items.length} ordered={isOrdered} defaultOpen>
+        <List className="map-rows" role="list">
+          {items.map(({ source, description }, idx) => (
+            <MapRow
+              key={source.file_url}
+              source={source}
+              description={description}
+              openSource={openSource}
+              roles={roles}
+              prefix={shared}
+              index={isOrdered ? idx + 1 : null}
+            />
           ))}
         </List>
-      </section>
+      </CollapsibleMapSection>
     );
   });
 }
