@@ -1679,7 +1679,7 @@ input:not([type='checkbox']):not([type='radio']):focus-visible, select:focus-vis
 .start-screen :is(.history-row, .example-repository, .model-thorough) { transition: border-color .18s var(--ease), background-color .18s var(--ease), box-shadow .18s var(--ease); }
 @media (hover: hover) {
   .start-screen .model-thorough:hover { border-color: color-mix(in srgb, var(--accent) 60%, var(--line)); }
-  .start-screen :is(.history-row, .example-repository:not(:disabled)):hover { border-color: color-mix(in srgb, var(--accent) 60%, var(--line)); background: var(--hover); box-shadow: var(--shadow-sm); }
+  .start-screen :is(.history-row, .example-repository:not(:disabled)):hover { border-color: color-mix(in srgb, var(--accent) 60%, var(--line)); background: var(--surface); box-shadow: var(--shadow-sm); }
   .start-screen .import-form .form-row:not(:has(input:focus-visible)):hover { border-color: color-mix(in srgb, var(--accent) 60%, var(--line)); }
   .start-history .history-row:not(:hover, :focus-within) .history-remove { opacity: 0; }
 }
