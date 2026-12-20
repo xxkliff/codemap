@@ -157,13 +157,10 @@
   --syntax-comment: #6e7781;
 
   /* Frosted composer & snow tokens (Light theme) */
-  --frost-bg-top: #ffffff;
-  --frost-bg-mid: #f5f8fc;
-  --frost-bg-bot: #eaf0f8;
-  --frost-shadow: 0 6px 20px rgb(24 36 56 / 0.09), 0 1px 3px rgb(24 36 56 / 0.08);
-  --frost-inset-sheen: rgb(255 255 255 / 0.92);
-  --frost-hover-ring: rgb(92 124 166 / 0.28);
-  --frost-focus-ring: rgb(29 91 214 / 0.42);
+  --frost-finish: color-mix(in srgb, var(--surface-sidebar) 45%, var(--surface-input));
+  --frost-top: color-mix(in srgb, var(--frost-finish), white 42%);
+  --frost-shadow: 0 2px 8px rgb(24 36 56 / 0.08);
+  --frost-grain-opacity: .40;
   --frost-text: #181a1f;
   --frost-placeholder: #737b8a;
   --frost-control: #474f5e;
@@ -180,15 +177,15 @@
   --frost-send-disabled-bg: rgb(24 36 56 / 0.08);
   --frost-send-disabled-border: rgb(24 36 56 / 0.12);
   --frost-send-disabled-fg: rgb(24 36 56 / 0.36);
-  --snow-stop-0: #ffffff;
-  --snow-stop-1: #edf3fb;
-  --snow-stop-2: #d8e5f5;
-  --snow-stop-3: #bfd1e8;
-  --snow-stop-4: #99b0cd;
-  --snow-crest-stroke: rgb(138 164 198 / 0.65);
-  --snow-sheen-a: rgb(255 255 255 / 0.35);
-  --snow-sheen-b: rgb(175 200 232 / 0.18);
-  --snow-filter: drop-shadow(0 -1px 2px rgb(92 118 156 / 0.18));
+  --snow-tint: #c9d8ec;
+  --snow-stop-0: color-mix(in srgb, var(--surface-sidebar), var(--snow-tint) 55%);
+  --snow-stop-1: color-mix(in srgb, var(--surface-sidebar), var(--snow-tint) 48%);
+  --snow-stop-2: color-mix(in srgb, var(--surface-sidebar), var(--snow-tint) 33%);
+  --snow-stop-3: color-mix(in srgb, var(--surface-sidebar), var(--snow-tint) 17%);
+  --snow-stop-4: var(--frost-top);
+  --snow-crest-stroke: color-mix(in srgb, var(--snow-stop-0), transparent 36%);
+  --snow-sheen-a: rgb(255 255 255 / 0.12);
+  --snow-sheen-b: transparent;
 
   /* Layout & sizing tokens */
   --g-space-1: 4px;
@@ -298,13 +295,14 @@
   --syntax-comment: #9ca3af;
 
   /* Frosted composer & snow tokens (Dark theme) */
-  --frost-bg-top: #18181e;
-  --frost-bg-mid: #131318;
-  --frost-bg-bot: #0e0e13;
-  --frost-shadow: 0 8px 24px rgb(0 0 0 / 0.46), 0 1px 3px rgb(0 0 0 / 0.52);
-  --frost-inset-sheen: rgb(255 255 255 / 0.045);
-  --frost-hover-ring: rgb(214 228 244 / 0.16);
-  --frost-focus-ring: rgb(190 210 236 / 0.28);
+  --frost-top: color-mix(in srgb, var(--frost-finish), var(--border-default) 26%);
+  --frost-shadow: 0 2px 8px rgb(0 0 0 / 0.16);
+  --frost-grain-opacity: .38;
+  --snow-tint: #f7faff;
+  --snow-stop-0: color-mix(in srgb, var(--surface-sidebar), var(--snow-tint) 78%);
+  --snow-stop-1: color-mix(in srgb, var(--surface-sidebar), var(--snow-tint) 70%);
+  --snow-stop-2: color-mix(in srgb, var(--surface-sidebar), var(--snow-tint) 50%);
+  --snow-stop-3: color-mix(in srgb, var(--surface-sidebar), var(--snow-tint) 25%);
   --frost-text: #ededf0;
   --frost-placeholder: #8a8f9e;
   --frost-control: #b5bcc9;
@@ -318,18 +316,9 @@
   --frost-send-bg: #e8eef6;
   --frost-send-fg: #0f1116;
   --frost-send-hover: #f5f8fc;
-  --frost-send-disabled-bg: rgb(255 255 255 / 0.14);
+  --frost-send-disabled-bg: rgb(255 255 255 / 0.065);
   --frost-send-disabled-border: rgb(255 255 255 / 0.08);
   --frost-send-disabled-fg: rgb(232 238 246 / 0.48);
-  --snow-stop-0: #e8f0f9;
-  --snow-stop-1: #dde8f5;
-  --snow-stop-2: #cfdcef;
-  --snow-stop-3: #b2c2d6;
-  --snow-stop-4: #8998a8;
-  --snow-crest-stroke: rgb(246 250 255 / 0.52);
-  --snow-sheen-a: rgb(255 255 255 / 0.22);
-  --snow-sheen-b: rgb(195 212 235 / 0.05);
-  --snow-filter: none;
 }
 
 :root[data-theme='dark'][data-palette='graphite'] .workspace[data-graph-theme='70d3ef8'] {
@@ -351,16 +340,6 @@
   --hover: #24242a;
   --pressed: #2e2e36;
 
-  /* Frosted composer & snow tokens (Graphite 70d3ef8) */
-  --frost-bg-top: #151519;
-  --frost-bg-mid: #101014;
-  --frost-bg-bot: #0b0b0f;
-  --frost-shadow: 0 8px 24px rgb(0 0 0 / 0.54), 0 1px 3px rgb(0 0 0 / 0.60);
-  --snow-stop-0: #e6eef7;
-  --snow-stop-1: #dae5f2;
-  --snow-stop-2: #cad8ea;
-  --snow-stop-3: #aebfcf;
-  --snow-stop-4: #8493a3;
 }
 
 /* ------------------------------------------------------------
@@ -404,10 +383,6 @@
   --pressed: #373c48;
 
   /* Frosted composer & snow tokens (Zed Grey) */
-  --frost-bg-top: #1f2329;
-  --frost-bg-mid: #1a1d23;
-  --frost-bg-bot: #15181e;
-  --frost-shadow: 0 8px 22px rgb(0 0 0 / 0.36), 0 1px 3px rgb(0 0 0 / 0.42);
   --frost-text: #e6e8ec;
   --frost-placeholder: #8a92a1;
   --frost-control: #b8bfc9;
@@ -420,11 +395,6 @@
   --cite-gutter-ink: #cfe2ff;
   --cite-line-border: #3b4f6e;
   --cite-active-bg: #252f42;
-  --snow-stop-0: #eaf1fa;
-  --snow-stop-1: #dee9f6;
-  --snow-stop-2: #d0ddef;
-  --snow-stop-3: #b4c5d8;
-  --snow-stop-4: #8d9eaf;
 }
 
 @media (prefers-contrast: more) {
@@ -1321,7 +1291,7 @@
   position: relative;
   padding: 0;
   border: 0;
-  border-radius: 20px;
+  border-radius: 15px;
   background: transparent;
   box-shadow: var(--frost-shadow);
   overflow: visible;
@@ -1332,7 +1302,7 @@
   position: absolute;
   inset-block-end: calc(100% - 1px);
   inset-inline: 14px;
-  block-size: 8px;
+  block-size: 6px;
   pointer-events: none;
   user-select: none;
   z-index: 4;
@@ -1343,7 +1313,6 @@
   inline-size: 100%;
   block-size: 100%;
   overflow: visible;
-  filter: var(--snow-filter);
 }
 
 /* Layer 2: Inner frosted glass surface (full width/height, overflow visible for popovers) */
@@ -1351,23 +1320,19 @@
   position: relative;
   overflow: visible;
   border: 0;
-  border-radius: 20px;
+  border-radius: inherit;
   padding: 12px 12px 10px 14px;
-  background: linear-gradient(180deg, var(--frost-bg-top) 0%, var(--frost-bg-mid) 54%, var(--frost-bg-bot) 100%);
-  box-shadow: inset 0 1px 0 var(--frost-inset-sheen);
+  background: linear-gradient(180deg, var(--frost-top), var(--frost-finish));
+  box-shadow: inset 0 0 0 1px var(--border-default);
   transition: box-shadow var(--g-dur-hover) var(--g-ease);
 }
 
 .workspace .claude-composer:hover {
-  box-shadow:
-    inset 0 1px 0 var(--frost-inset-sheen),
-    0 0 0 1px var(--frost-hover-ring);
+  box-shadow: inset 0 0 0 1px var(--border-strong);
 }
 
 .workspace .claude-composer:focus-within {
-  box-shadow:
-    inset 0 1px 0 var(--frost-inset-sheen),
-    0 0 0 1px var(--frost-focus-ring);
+  box-shadow: inset 0 0 0 1px var(--focus-ring);
 }
 
 /* Layers 3–5: Clipped ambient lighting, procedural frost canvas & directional 1px inner rim */
@@ -1387,6 +1352,7 @@
   block-size: 100%;
   pointer-events: none;
   user-select: none;
+  opacity: var(--frost-grain-opacity);
 }
 
 /* Layer 7: Interactive content above all decorative layers (higher z-index than snow for popovers) */
