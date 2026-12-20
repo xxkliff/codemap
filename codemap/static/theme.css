@@ -118,3 +118,80 @@
 @media (prefers-reduced-motion: reduce) {
   .theme-menu:not([hidden]) { animation: none; }
 }
+
+/* ===== Code + Questions Trial Redesign (dark & graphite, scoped to data-center-view='code') ===== */
+:root[data-theme='dark'] .workspace[data-center-view='code'] {
+  --toolbar: #212126;
+  --sidebar: #19191e;
+  --source: #16161a;
+  --surface: #1c1c21;
+  --code-form-bg: #18181d;
+  --inline-code-bg: #26262d;
+  --ink: #ededf0;
+  --muted: #a1a1aa;
+  --gutter-ink: #9898a3;
+  --line: #303038;
+  --guide: #26262d;
+  --control-line: #52525b;
+  --button-line: color-mix(in srgb, var(--control-line) 68%, var(--surface));
+  --hover: #26262e;
+  --pressed: #31313b;
+  --accent: #6ea8ff;
+  --selected: #1e2d45;
+  --selected-hover: #253854;
+  --selected-ink: #cbe1ff;
+  --cite-rail: #5c98f8;
+  --cite-line-bg: #1b2639;
+  --cite-gutter-bg: #1f2c42;
+  --cite-gutter-ink: #c2dcff;
+  --cite-line-border: #314a70;
+  --cite-active-bg: #1b273b;
+  --cite-badge-bg: #233654;
+  --cite-badge-ink: #cbe1ff;
+  --cite-rest-badge-bg: #26262c;
+  --cite-rest-badge-ink: #c4c4cd;
+  --syntax-keyword: #c4b5fd;
+  --syntax-function: #93c5fd;
+  --syntax-string: #fdba74;
+  --syntax-number: #f9a8d4;
+  --syntax-comment: #9ca3af;
+  --shadow-sm: 0 1px 2px rgb(0 0 0 / .45);
+  --shadow-md: 0 10px 28px rgb(0 0 0 / .55), 0 2px 6px rgb(0 0 0 / .35);
+}
+
+:root[data-theme='dark'][data-palette='graphite'] .workspace[data-center-view='code'] {
+  --toolbar: #1c1c1f;
+  --sidebar: #161619;
+  --source: #131316;
+  --surface: #18181b;
+  --code-form-bg: #151518;
+  --inline-code-bg: #24242a;
+  --line: #2c2c31;
+  --guide: #232328;
+  --hover: #24242a;
+  --pressed: #2e2e36;
+}
+
+:root[data-theme='dark'][data-palette='graphite'] .workspace[data-center-view='code'] .import-button {
+  border-color: #484852 !important;
+  color: #ededf0;
+  background: #25252c;
+}
+
+:root[data-theme='dark'][data-palette='graphite'] .workspace[data-center-view='code'] .import-button:not(:disabled, [aria-disabled='true']):is(:hover, :active) {
+  color: #ededf0;
+  background: #2f2f38;
+  opacity: 1;
+}
+
+@media (prefers-contrast: more) {
+  :root[data-theme='dark'] .workspace[data-center-view='code'] {
+    --muted: #c8c8d0;
+    --gutter-ink: #b8b8c2;
+    --line: #686873;
+    --guide: #585862;
+    --accent: #8fc0ff;
+    --cite-rail: #8fc0ff;
+    --cite-line-border: #5a8de6;
+  }
+}

@@ -25,18 +25,89 @@
 import { Fragments, Icon } from './icons.jsx';
 import { followLink } from './api.js';
 
-function SourceItem({ source, openSource, children, heading = false, description }) {
+function InlineCode({ text }) {
+  return text.split(/`([^`\n]+)`/).map((fragment, index) => (
+    index % 2 === 0 ? fragment : <code key={index}>{fragment}</code>
+  ));
+}
+
+export function parseAnswerBlocks(text) {
+  if (!text) return [];
+  const blocks = [];
+  for (const chunk of String(text).split(/\n\s*\n+/)) {
+    const lines = chunk.split('\n').map((line) => line.trimEnd()).filter((line) => line.trim().length > 0);
+    if (!lines.length) continue;
+
+    let prose = [];
+    let list = null;
+    const flushProse = () => {
+      if (!prose.length) return;
+      blocks.push({ type: 'paragraph', text: prose.join('\n') });
+      prose = [];
+    };
+    const flushList = () => {
+      if (!list) return;
+      blocks.push(list);
+      list = null;
+    };
+
+    for (const line of lines) {
+      const orderedMatch = line.match(/^(\d+)\.\s+(.*)$/);
+      const bulletMatch = line.match(/^[-•]\s+(.*)$/);
+      if (orderedMatch) {
+        flushProse();
+        if (!list || list.type !== 'ordered') {
+          flushList();
+          list = { type: 'ordered', items: [] };
+        }
+        list.items.push({ number: orderedMatch[1], text: orderedMatch[2] });
+      } else if (bulletMatch) {
+        flushProse();
+        if (!list || list.type !== 'unordered') {
+          flushList();
+          list = { type: 'unordered', items: [] };
+        }
+        list.items.push({ text: bulletMatch[1] });
+      } else {
+        flushList();
+        prose.push(line);
+      }
+    }
+    flushProse();
+    flushList();
+  }
+  return blocks;
+}
+
+function isSourceActive(source, selected) {
+  return Boolean(
+    selected &&
+    selected.path === source.path &&
+    selected.range?.[0] === source.start_line &&
+    selected.range?.[1] === source.end_line
+  );
+}
+
+function SourceItem({ source, openSource, children, heading = false, description, active = false }) {
   const lines = source.start_line === source.end_line
     ? String(source.start_line)
     : `${source.start_line}–${source.end_line}`;
 
-  const folder = source.path.slice(0, source.path.lastIndexOf('/') + 1);
+  const slash = source.path.lastIndexOf('/');
+  const folder = source.path.slice(0, slash + 1);
+  const fileName = source.path.slice(slash + 1);
 
   return (
-    <li className="question-source">
-      <a className="command question-file-link" href={source.file_url} onClick={(event) => followLink(event, openSource)}>
+    <li className="question-source" data-active={active ? 'true' : undefined}>
+      <a className="command question-file-link" href={source.file_url}
+        aria-current={active ? 'location' : undefined}
+        onClick={(event) => followLink(event, openSource)}>
         <Icon name="file" />
-        {heading ? <h3 className="search-result-title">{source.path}</h3> : <code className="question-source-path">{folder && <span className="question-source-folder">{folder}</span>}{source.path.slice(folder.length)}</code>}
+        {heading
+          ? <h3 className="search-result-title">{source.path}</h3>
+          : <span className="question-source-label">
+              <code className="question-source-path"><span className="question-source-file">{fileName}</span>{folder && <span className="question-source-folder">{folder}</span>}</code>
+            </span>}
         <code className="question-source-lines">{lines}</code>
       </a>
       {description ? <p className="guide-description">{description}</p> : null}
@@ -49,24 +120,62 @@ function SourceItem({ source, openSource, children, heading = false, description
   );
 }
 
-function Entry({ title, text, sources, openSource }) {
-  const fragments = text.split(/`([^`\n]+)`/);
+function AnswerContent({ text }) {
+  const blocks = parseAnswerBlocks(text);
+  return (
+    <div className="question-answer">
+      {blocks.map((block, index) => {
+        if (block.type === 'ordered') {
+          return (
+            <ol className="answer-list" key={index}>
+              {block.items.map((item, itemIndex) => (
+                <li key={itemIndex} value={Number(item.number)}><InlineCode text={item.text} /></li>
+              ))}
+            </ol>
+          );
+        }
+        if (block.type === 'unordered') {
+          return (
+            <ul className="answer-list" key={index}>
+              {block.items.map((item, itemIndex) => (
+                <li key={itemIndex}><InlineCode text={item.text} /></li>
+              ))}
+            </ul>
+          );
+        }
+        return <p key={index}><InlineCode text={block.text} /></p>;
+      })}
+    </div>
+  );
+}
+
+function Entry({ title, text, sources, openSource, selected }) {
   return (
     <article className="question-entry">
       <h3>{title}</h3>
-      <p>{fragments.map((fragment, index) => (
-        index % 2 === 0 ? fragment : <code key={index}>{fragment}</code>
-      ))}</p>
-      <ul className="question-sources" aria-label="Источники" role="list">
-        {sources.map((source) => <SourceItem key={source.file_url} source={source} openSource={openSource} />)}
-      </ul>
+      <AnswerContent text={text} />
+      {sources.length > 0 && (
+        <div className="question-sources-block">
+          <div className="question-sources-head">
+            <span>Источники</span>
+            <span className="sources-count">{sources.length}</span>
+          </div>
+          <ul className="question-sources" aria-label="Источники" role="list">
+            {sources.map((source) => (
+              <SourceItem key={source.file_url} source={source} openSource={openSource}
+                active={isSourceActive(source, selected)} />
+            ))}
+          </ul>
+        </div>
+      )}
     </article>
   );
 }
 
-export function HistoryEntries({ entries, openSource }) {
+export function HistoryEntries({ entries, openSource, selected }) {
   return entries.map(({ id, question, answer, sources }, index) => (
-    <Entry key={id ?? `new-${index}`} title={question} text={answer ?? 'Недостаточно данных'} sources={sources} openSource={openSource} />
+    <Entry key={id ?? `new-${index}`} title={question} text={answer ?? 'Недостаточно данных'} sources={sources}
+      openSource={openSource} selected={selected} />
   ));
 }
 

@@ -40,7 +40,7 @@ function WikiEntries({ entries }) {
   ));
 }
 
-function Questions({ snapshot, urls, active, openSource }) {
+function Questions({ snapshot, urls, active, openSource, selected }) {
   const [entries, setEntries] = useState(null);
   const [question, setQuestion] = useState('');
   const [loadError, setLoadError] = useState('');
@@ -134,7 +134,7 @@ function Questions({ snapshot, urls, active, openSource }) {
       <p className="loading history-status" role="status">{loading ? 'Загружаем историю…' : entries?.length === 0 && !wiki.length ? 'В этом снимке пока нет вопросов' : ''}</p>
       {loadError && <><p className="error" role="alert">{loadError}</p>
         <button className="command" type="button" onClick={loadHistory} disabled={pending}>Повторить</button></>}
-      <div className="question-entries"><HistoryEntries entries={entries ?? []} openSource={openSource} /><WikiEntries entries={wiki} /></div>
+      <div className="question-entries"><HistoryEntries entries={entries ?? []} openSource={openSource} selected={selected} /><WikiEntries entries={wiki} /></div>
     </div>
     <form className="question-form" onSubmit={submit}>
       <label htmlFor="code-question">Вопрос к текущему снимку</label>
@@ -269,7 +269,7 @@ function Search({ snapshot, urls, active, openSource }) {
   </div>;
 }
 
-export function AssistantPanel({ snapshot, urls, open, activeTab, setActiveTab, close, openSource, panel, resize, narrow }) {
+export function AssistantPanel({ snapshot, urls, open, activeTab, setActiveTab, close, openSource, panel, resize, narrow, selected }) {
   const place = useSyncExternalStore(subscribePlace, getPlace);
   const tabNames = place === 'right' ? inspectorTabs : plainTabs;
   useEffect(() => { if (place !== 'right' && activeTab === 'inspector') setActiveTab('questions'); }, [place, activeTab]);
@@ -292,7 +292,7 @@ export function AssistantPanel({ snapshot, urls, open, activeTab, setActiveTab, 
         <p className="inspector-empty">Выберите файл или стрелку на графе импортов. Описание появится здесь.</p>
       </div>
     </div>
-    <Questions {...{ snapshot, urls, openSource }} active={open && activeTab === 'questions'} />
+    <Questions {...{ snapshot, urls, openSource, selected }} active={open && activeTab === 'questions'} />
     <ProjectMap {...{ snapshot, urls, openSource }} active={open && activeTab === 'map'} />
     <Search {...{ snapshot, urls, openSource }} active={open && activeTab === 'search'} />
   </aside>;

@@ -62,19 +62,45 @@ function FileView({ active, selected, paths, snapshot, index, openFile, showTree
     if (!start) markdownAnchor(source.current, location.hash)?.scrollIntoView({ block: 'start', inline: 'nearest' });
   }, [preview, selected, source, start]);
 
+  function scrollToRange() {
+    const range = source.current?.querySelector('.source-range');
+    if (range) source.current.scrollTop = Math.max(0, range.offsetTop - 44);
+  }
+
   useLayoutEffect(() => {
     if (!active || preview || !start) return;
-    const range = source.current?.querySelector('.source-range');
-    if (range) source.current.scrollTop = range.offsetTop;
+    scrollToRange();
   }, [active, preview, selected, source, start]);
 
+  function renderGutter(numbers) {
+    if (!start || !end) return numbers;
+    const allLines = numbers.split('\n');
+    const before = allLines.slice(0, start - 1);
+    const inside = allLines.slice(start - 1, end);
+    const after = allLines.slice(end);
+    return <>
+      {before.length > 0 && `${before.join('\n')}\n`}
+      <span className="source-gutter-active">{inside.join('\n')}</span>
+      {after.length > 0 && `\n${after.join('\n')}`}
+    </>;
+  }
+
   if (!selected) return <p className="source-empty">В снимке нет файлов.</p>;
+  const rangeLabel = start ? (start === end ? `Строка ${start}` : `Строки ${start}–${end}`) : '';
   return <section className="file-view" aria-labelledby="file-title">
     <header className="pane-heading file-heading">
       <button className="command back-to-tree" type="button" onClick={showTree}>
         <Icon name="chevron" className="back-chevron" /><span>К дереву</span>
       </button>
       <div className="file-location" title={selected.path}><Icon name="file" /><h2 id="file-title"><code>{selected.path}</code></h2></div>
+      {start && !preview && (
+        <button className="command file-range-badge" type="button" onClick={scrollToRange}
+          title="Показать выделенный фрагмент"
+          aria-label={`Выделены строки ${start === end ? start : `${start}–${end}`}. Нажмите, чтобы прокрутить к фрагменту`}>
+          <span className="file-range-dot" aria-hidden="true" />
+          <span>{rangeLabel}</span>
+        </button>
+      )}
       <a className="command github-link" href={selected.github_url} target="_blank" rel="noopener noreferrer" aria-label="Открыть на GitHub">
         <span className="github-label">GitHub</span><Icon name="external" />
       </a>
@@ -90,8 +116,8 @@ function FileView({ active, selected, paths, snapshot, index, openFile, showTree
       {preview
         ? <MarkdownPreview text={selected.fragments[0][1]} path={selected.path} {...{ snapshot, files, directories, index, openFile }} />
         : <div className="source-contents" style={start ? { '--range-offset': start - 1, '--range-length': end - start + 1 } : undefined}>
-          {start && <span id="cited-lines" className="source-range" aria-hidden="true" />}
-          <pre className="source-gutter" aria-hidden="true">{selected.numbers}</pre>
+          {start && <span key={`${selected.path}:${start}-${end}`} id="cited-lines" className="source-range" aria-hidden="true" />}
+          <pre className="source-gutter" aria-hidden="true">{renderGutter(selected.numbers)}</pre>
           <pre className="source-code"><code><Fragments parts={selected.fragments} /></code></pre>
         </div>}
     </div> : <p className="source-empty">Файл пуст.</p>}

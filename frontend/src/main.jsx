@@ -228,7 +228,7 @@ function App({ initial }) {
     {snapshot && <>
       <Workbench key={`workbench:${snapshotKey}`} {...{ view, snapshot, center, selectCenter, openFile, showTree, source, error }} />
       <AssistantPanel key={`panel:${snapshotKey}`} {...{ snapshot, activeTab, setActiveTab, panel, resize, narrow }} urls={view.urls}
-        open={panelOpen} close={closePanel} openSource={openFile} />
+        selected={view.selected} open={panelOpen} close={closePanel} openSource={openFile} />
     </>}
   </main>;
 }
