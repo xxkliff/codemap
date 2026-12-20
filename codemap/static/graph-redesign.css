@@ -4,7 +4,7 @@
 /* ------------------------------------------------------------
    A. Light Theme Semantic Tokens (Zed Light ramp)
    ------------------------------------------------------------ */
-.workspace[data-center-view='graph'] {
+.workspace {
   --surface-titlebar: #eceef2;
   --surface-navigation: #f1f3f6;
   --surface-sidebar: #f5f6f9;
@@ -56,6 +56,26 @@
   --selected-ink: #15429e;
   --shadow-sm: 0 1px 2px rgb(24 24 27 / .06);
   --shadow-md: 0 10px 28px rgb(24 24 27 / .14), 0 2px 6px rgb(24 24 27 / .06);
+
+  /* Code syntax & citation tokens (Light theme) */
+  --code-form-bg: #f5f6f9;
+  --inline-code-bg: #eceef2;
+  --gutter-ink: #8a92a1;
+  --cite-rail: #1d5bd6;
+  --cite-line-bg: #edf3ff;
+  --cite-gutter-bg: #e2ecff;
+  --cite-gutter-ink: #15429e;
+  --cite-line-border: #b8cffb;
+  --cite-active-bg: #edf3ff;
+  --cite-badge-bg: #e2ecff;
+  --cite-badge-ink: #15429e;
+  --cite-rest-badge-bg: #eceef2;
+  --cite-rest-badge-ink: #535966;
+  --syntax-keyword: #6f42c1;
+  --syntax-function: #0550ae;
+  --syntax-string: #b35900;
+  --syntax-number: #b31d56;
+  --syntax-comment: #6e7781;
 
   /* Frosted composer & snow tokens (Light theme) */
   --frost-bg-top: #ffffff;
@@ -136,7 +156,7 @@
 /* ------------------------------------------------------------
    B. Dark Theme: 70d3ef8 Comparison Baseline
    ------------------------------------------------------------ */
-:root[data-theme='dark'] .workspace[data-center-view='graph'] {
+:root[data-theme='dark'] .workspace {
   --surface-titlebar: #212126;
   --surface-navigation: #1d1d22;
   --surface-sidebar: #19191e;
@@ -178,6 +198,26 @@
   --shadow-sm: 0 1px 2px rgb(0 0 0 / .45);
   --shadow-md: 0 10px 28px rgb(0 0 0 / .52), 0 2px 6px rgb(0 0 0 / .32);
 
+  /* Code syntax & citation tokens (Dark / Graphite / Zed themes) */
+  --code-form-bg: #18181d;
+  --inline-code-bg: #26262d;
+  --gutter-ink: #8f93a0;
+  --cite-rail: #5c98f8;
+  --cite-line-bg: #1b2639;
+  --cite-gutter-bg: #1f2c42;
+  --cite-gutter-ink: #c2dcff;
+  --cite-line-border: #314a70;
+  --cite-active-bg: #1b273b;
+  --cite-badge-bg: #233654;
+  --cite-badge-ink: #cbe1ff;
+  --cite-rest-badge-bg: #26262c;
+  --cite-rest-badge-ink: #c4c4cd;
+  --syntax-keyword: #c4b5fd;
+  --syntax-function: #93c5fd;
+  --syntax-string: #fdba74;
+  --syntax-number: #f9a8d4;
+  --syntax-comment: #9ca3af;
+
   /* Frosted composer & snow tokens (Dark theme) */
   --frost-bg-top: #18181e;
   --frost-bg-mid: #131318;
@@ -213,7 +253,7 @@
   --snow-filter: none;
 }
 
-:root[data-theme='dark'][data-palette='graphite'] .workspace[data-center-view='graph'][data-graph-theme='70d3ef8'] {
+:root[data-theme='dark'][data-palette='graphite'] .workspace[data-graph-theme='70d3ef8'] {
   --surface-titlebar: #1c1c1f;
   --surface-navigation: #18181c;
   --surface-sidebar: #161619;
@@ -247,7 +287,7 @@
 /* ------------------------------------------------------------
    C. Default Demo Theme: Zed Grey (cool graphite surface ramp)
    ------------------------------------------------------------ */
-:root[data-theme='dark'][data-palette='graphite'] .workspace[data-center-view='graph'][data-graph-theme='zed'] {
+:root[data-theme='dark'][data-palette='graphite'] .workspace[data-graph-theme='zed'] {
   --surface-titlebar: #2c2f36;
   --surface-navigation: #272a30;
   --surface-sidebar: #25282e;
@@ -293,6 +333,14 @@
   --frost-placeholder: #8a92a1;
   --frost-control: #b8bfc9;
   --frost-wiki: #949cab;
+  --inline-code-bg: #2e323b;
+  --gutter-ink: #78808e;
+  --cite-rail: #6ea8ff;
+  --cite-line-bg: #252f42;
+  --cite-gutter-bg: #2a364b;
+  --cite-gutter-ink: #cfe2ff;
+  --cite-line-border: #3b4f6e;
+  --cite-active-bg: #252f42;
   --snow-stop-0: #eaf1fa;
   --snow-stop-1: #dee9f6;
   --snow-stop-2: #d0ddef;
@@ -301,7 +349,7 @@
 }
 
 @media (prefers-contrast: more) {
-  :root[data-theme='dark'] .workspace[data-center-view='graph'] {
+  :root[data-theme='dark'] .workspace {
     --border-subtle: #4f5563;
     --border-default: #687080;
     --border-strong: #8790a1;
@@ -310,7 +358,7 @@
   }
 }
 
-.workspace[data-center-view='graph']:has(> .question-panel:not([hidden])) {
+.workspace:has(> .question-panel:not([hidden])) {
   grid-template-areas:
     'toolbar toolbar'
     'workbench question'
@@ -318,22 +366,22 @@
   grid-template-columns: minmax(0, 1fr) var(--question-width, 23.5rem);
 }
 
-.workspace[data-center-view='graph'][data-tree-collapsed='true'] .workbench {
+.workspace[data-tree-collapsed='true'] .workbench {
   grid-template-columns: minmax(0, 1fr);
 }
 
-.workspace[data-center-view='graph'] svg.icon {
+.workspace svg.icon {
   inline-size: 15px;
   block-size: 15px;
   stroke-width: 1.5;
 }
 
-.workspace[data-center-view='graph'] :is(button, a, summary, input, select, textarea, [tabindex]):focus-visible {
+.workspace :is(button, a, summary, input, select, textarea, [tabindex]):focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: -2px;
 }
 
-.workspace[data-center-view='graph'] :is(.command, .tree-row, .copy-sha, .theme-toggle, .composer-picker, .popover-item, .questions-suggestion) {
+.workspace :is(.command, .tree-row, .copy-sha, .theme-toggle, .composer-picker, .popover-item, .questions-suggestion) {
   transition:
     background-color var(--g-dur-hover) var(--g-ease),
     color var(--g-dur-hover) var(--g-ease),
@@ -341,22 +389,22 @@
     opacity var(--g-dur-hover) var(--g-ease);
 }
 
-.workspace[data-center-view='graph'] .command:active,
-.workspace[data-center-view='graph'] .command:active:not(:focus-visible) {
+.workspace .command:active,
+.workspace .command:active:not(:focus-visible) {
   transform: none;
 }
 
 /* ============================================================
    1. Title Bar (38px, brand-free, highest surface elevation)
    ============================================================ */
-.workspace[data-center-view='graph'] .repository-panel {
+.workspace .repository-panel {
   background: var(--surface-titlebar);
   box-shadow: none;
   border-block-end: 1px solid var(--border-default);
   z-index: 6;
 }
 
-.workspace[data-center-view='graph'] .panel-heading.graph-titlebar {
+.workspace .panel-heading.graph-titlebar {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -367,23 +415,23 @@
   background: var(--surface-titlebar);
 }
 
-.workspace[data-center-view='graph'] .titlebar-left,
-.workspace[data-center-view='graph'] .titlebar-right {
+.workspace .titlebar-left,
+.workspace .titlebar-right {
   display: flex;
   align-items: center;
   gap: var(--g-space-1);
   min-width: 0;
 }
 
-.workspace[data-center-view='graph'] .titlebar-left {
+.workspace .titlebar-left {
   flex: 1 1 auto;
 }
 
-.workspace[data-center-view='graph'] .titlebar-right {
+.workspace .titlebar-right {
   flex: none;
 }
 
-.workspace[data-center-view='graph'] .titlebar-sep {
+.workspace .titlebar-sep {
   flex: none;
   inline-size: 1px;
   block-size: 14px;
@@ -391,12 +439,12 @@
   background: var(--border-default);
 }
 
-.workspace[data-center-view='graph'] .repository-switch {
+.workspace .repository-switch {
   min-width: 0;
   flex: 0 1 auto;
 }
 
-.workspace[data-center-view='graph'] .repo-switch-trigger {
+.workspace .repo-switch-trigger {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -414,24 +462,24 @@
   line-height: 1;
 }
 
-.workspace[data-center-view='graph'] .repo-title {
+.workspace .repo-title {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   letter-spacing: -0.01em;
 }
 
-.workspace[data-center-view='graph'] .repository-owner {
+.workspace .repository-owner {
   color: var(--text-secondary);
   font-weight: 400;
 }
 
-.workspace[data-center-view='graph'] .repository-name {
+.workspace .repository-name {
   color: var(--text-primary);
   font-weight: 500;
 }
 
-.workspace[data-center-view='graph'] .repo-switch-trigger .switch-chevron {
+.workspace .repo-switch-trigger .switch-chevron {
   inline-size: 13px;
   block-size: 13px;
   color: var(--icon-default);
@@ -439,25 +487,25 @@
   transition: transform var(--g-dur-hover) var(--g-ease), color var(--g-dur-hover) var(--g-ease);
 }
 
-.workspace[data-center-view='graph'] .repo-switch-trigger:hover {
+.workspace .repo-switch-trigger:hover {
   background: var(--surface-hover);
 }
 
-.workspace[data-center-view='graph'] .repo-switch-trigger:active {
+.workspace .repo-switch-trigger:active {
   background: var(--surface-pressed);
 }
 
-.workspace[data-center-view='graph'] .repository-switch[open] > .repo-switch-trigger {
+.workspace .repository-switch[open] > .repo-switch-trigger {
   background: var(--surface-selected);
   border-color: var(--border-default);
 }
 
-.workspace[data-center-view='graph'] .repository-switch[open] .switch-chevron {
+.workspace .repository-switch[open] .switch-chevron {
   transform: rotate(180deg);
   color: var(--icon-active);
 }
 
-.workspace[data-center-view='graph'] .commit.is-quiet .copy-sha {
+.workspace .commit.is-quiet .copy-sha {
   min-height: 24px;
   height: 24px;
   padding: 0 6px;
@@ -469,34 +517,34 @@
   font-weight: 400;
 }
 
-.workspace[data-center-view='graph'] .commit.is-quiet .copy-sha code {
+.workspace .commit.is-quiet .copy-sha code {
   color: inherit;
   font-size: 12px;
   line-height: 1;
 }
 
-.workspace[data-center-view='graph'] .commit.is-quiet .copy-sha .icon {
+.workspace .commit.is-quiet .copy-sha .icon {
   inline-size: 13px;
   block-size: 13px;
   opacity: .68;
 }
 
-.workspace[data-center-view='graph'] .commit.is-quiet .copy-sha:hover {
+.workspace .commit.is-quiet .copy-sha:hover {
   background: var(--surface-hover);
   color: var(--text-primary);
 }
 
-.workspace[data-center-view='graph'] .commit.is-quiet .copy-sha:active {
+.workspace .commit.is-quiet .copy-sha:active {
   background: var(--surface-pressed);
 }
 
-.workspace[data-center-view='graph'] .commit.is-quiet .copy-sha:hover .icon,
-.workspace[data-center-view='graph'] .commit.is-quiet .copy-sha[data-copied] .icon {
+.workspace .commit.is-quiet .copy-sha:hover .icon,
+.workspace .commit.is-quiet .copy-sha[data-copied] .icon {
   opacity: 1;
 }
 
-.workspace[data-center-view='graph'] .toolbar-icon-btn,
-.workspace[data-center-view='graph'] .theme-toggle {
+.workspace .toolbar-icon-btn,
+.workspace .theme-toggle {
   inline-size: 28px;
   min-inline-size: 28px;
   block-size: 28px;
@@ -510,39 +558,39 @@
   margin-inline-start: 0;
 }
 
-.workspace[data-center-view='graph'] .toolbar-icon-btn[aria-pressed='true'] {
+.workspace .toolbar-icon-btn[aria-pressed='true'] {
   color: var(--icon-active);
   background: transparent;
   box-shadow: none;
 }
 
-.workspace[data-center-view='graph'] :is(.toolbar-icon-btn, .theme-toggle):hover {
+.workspace :is(.toolbar-icon-btn, .theme-toggle):hover {
   background: var(--surface-hover);
   color: var(--icon-active);
 }
 
-.workspace[data-center-view='graph'] :is(.toolbar-icon-btn, .theme-toggle):active {
+.workspace :is(.toolbar-icon-btn, .theme-toggle):active {
   background: var(--surface-pressed);
 }
 
-.workspace[data-center-view='graph'] .theme-toggle[aria-expanded='true'] {
+.workspace .theme-toggle[aria-expanded='true'] {
   background: var(--surface-selected);
   border-color: var(--border-default);
   color: var(--icon-active);
 }
 
-.workspace[data-center-view='graph'] :is(.theme-menu, .repository-switch .import-panel, .copy-feedback:has(.copy-status:not(:empty))) {
+.workspace :is(.theme-menu, .repository-switch .import-panel, .copy-feedback:has(.copy-status:not(:empty))) {
   border: 1px solid var(--border-default);
   border-radius: var(--g-radius-panel);
   background: var(--surface-popover);
   box-shadow: var(--shadow-md);
 }
 
-.workspace[data-center-view='graph'] .theme-menu {
+.workspace .theme-menu {
   inline-size: 12.25rem;
 }
 
-.workspace[data-center-view='graph'] .theme-option {
+.workspace .theme-option {
   color: var(--text-secondary);
   font-weight: 400;
   font-size: 13px;
@@ -550,12 +598,12 @@
   box-shadow: none;
 }
 
-.workspace[data-center-view='graph'] .theme-option:hover {
+.workspace .theme-option:hover {
   background: var(--surface-hover);
   color: var(--text-primary);
 }
 
-.workspace[data-center-view='graph'] .theme-option[aria-pressed='true'] {
+.workspace .theme-option[aria-pressed='true'] {
   background: var(--surface-selected);
   color: var(--text-primary);
   font-weight: 500;
@@ -565,8 +613,8 @@
 /* ============================================================
    2. Integrated Zed Tabs: 1px Vertical Dividers & Zero Bottom Seam
    ============================================================ */
-.workspace[data-center-view='graph'] .center-view-bar,
-.workspace[data-center-view='graph'] .question-heading {
+.workspace .center-view-bar,
+.workspace .question-heading {
   position: relative;
   display: flex;
   align-items: stretch;
@@ -580,7 +628,7 @@
 }
 
 /* Continuous 1px bottom line sitting BEHIND active tabs */
-.workspace[data-center-view='graph'] :is(.center-view-bar, .question-heading)::before {
+.workspace :is(.center-view-bar, .question-heading)::before {
   content: '';
   position: absolute;
   inset-inline: 0;
@@ -591,18 +639,18 @@
   pointer-events: none;
 }
 
-.workspace[data-center-view='graph'] .center-view-bar {
+.workspace .center-view-bar {
   overflow-x: auto;
   overflow-y: hidden;
   scrollbar-width: none;
 }
 
-.workspace[data-center-view='graph'] .center-view-bar::-webkit-scrollbar {
+.workspace .center-view-bar::-webkit-scrollbar {
   display: none;
 }
 
-.workspace[data-center-view='graph'] .center-view-tabs,
-.workspace[data-center-view='graph'] .question-tabs {
+.workspace .center-view-tabs,
+.workspace .question-tabs {
   display: flex;
   align-items: stretch;
   gap: 0;
@@ -610,8 +658,8 @@
   min-width: 0;
 }
 
-.workspace[data-center-view='graph'] .center-view-tab,
-.workspace[data-center-view='graph'] .question-tabs .command {
+.workspace .center-view-tab,
+.workspace .question-tabs .command {
   position: relative;
   z-index: 0;
   display: inline-flex;
@@ -632,17 +680,17 @@
   white-space: nowrap;
 }
 
-.workspace[data-center-view='graph'] :is(.center-view-tab, .question-tabs .command):hover:not([aria-selected='true']) {
+.workspace :is(.center-view-tab, .question-tabs .command):hover:not([aria-selected='true']) {
   background: var(--surface-hover);
   color: var(--text-primary);
 }
 
-.workspace[data-center-view='graph'] :is(.center-view-tab, .question-tabs .command):active:not([aria-selected='true']) {
+.workspace :is(.center-view-tab, .question-tabs .command):active:not([aria-selected='true']) {
   background: var(--surface-pressed);
 }
 
 /* Active center tab CONTINUES directly into --surface-workspace (toolbar below) with ZERO seam */
-.workspace[data-center-view='graph'] .center-view-tab[aria-selected='true'] {
+.workspace .center-view-tab[aria-selected='true'] {
   z-index: 2;
   background: var(--surface-workspace);
   color: var(--text-primary);
@@ -650,13 +698,13 @@
   box-shadow: none;
 }
 
-.workspace[data-center-view='graph'] .center-view-tab[aria-selected='true']:hover {
+.workspace .center-view-tab[aria-selected='true']:hover {
   background: var(--surface-workspace);
   color: var(--text-primary);
 }
 
 /* Active right-panel tab CONTINUES directly into --surface-sidebar below with ZERO seam */
-.workspace[data-center-view='graph'] .question-tabs .command[aria-selected='true'] {
+.workspace .question-tabs .command[aria-selected='true'] {
   z-index: 2;
   background: var(--surface-sidebar);
   color: var(--text-primary);
@@ -664,12 +712,12 @@
   box-shadow: none;
 }
 
-.workspace[data-center-view='graph'] .question-tabs .command[aria-selected='true']:hover {
+.workspace .question-tabs .command[aria-selected='true']:hover {
   background: var(--surface-sidebar);
   color: var(--text-primary);
 }
 
-.workspace[data-center-view='graph'] .center-view-bar > .error {
+.workspace .center-view-bar > .error {
   position: relative;
   z-index: 2;
   margin: 0 var(--g-space-2);
@@ -677,7 +725,7 @@
   font-size: 12px;
 }
 
-.workspace[data-center-view='graph'] .question-dismiss {
+.workspace .question-dismiss {
   position: relative;
   z-index: 2;
   align-self: center;
@@ -693,42 +741,42 @@
   color: var(--icon-default);
 }
 
-.workspace[data-center-view='graph'] .question-dismiss:hover {
+.workspace .question-dismiss:hover {
   background: var(--surface-hover);
   color: var(--icon-active);
 }
 
-.workspace[data-center-view='graph'] .question-dismiss:active {
+.workspace .question-dismiss:active {
   background: var(--surface-pressed);
 }
 
 /* ============================================================
    3. Unified Graph Toolbar (40px, same bg as active tab)
    ============================================================ */
-.workspace[data-center-view='graph'] .center-view {
+.workspace .center-view {
   container-type: inline-size;
   container-name: graph-pane;
   background: var(--surface-workspace);
 }
 
-.workspace[data-center-view='graph'] .center-graph {
+.workspace .center-graph {
   grid-template-rows: auto minmax(0, 1fr) auto;
   background: var(--surface-workspace);
 }
 
-.workspace[data-center-view='graph'] .center-graph .graph-frame {
+.workspace .center-graph .graph-frame {
   grid-row: 2 / -1;
   grid-column: 1;
 }
 
-.workspace[data-center-view='graph'] .center-graph .graph-feedback {
+.workspace .center-graph .graph-feedback {
   grid-row: 2;
   grid-column: 1;
   z-index: 1;
   pointer-events: none;
 }
 
-.workspace[data-center-view='graph'] .center-graph .graph-controls {
+.workspace .center-graph .graph-controls {
   grid-row: 1;
   grid-column: 1;
   position: relative;
@@ -746,7 +794,7 @@
   pointer-events: auto;
 }
 
-.workspace[data-center-view='graph'] .toolbar-divider {
+.workspace .toolbar-divider {
   display: block;
   flex: none;
   inline-size: 1px;
@@ -756,7 +804,7 @@
 }
 
 /* Native IDE search input */
-.workspace[data-center-view='graph'] .graph-search-field {
+.workspace .graph-search-field {
   position: relative;
   display: flex;
   align-items: center;
@@ -764,7 +812,7 @@
   min-inline-size: 120px;
 }
 
-.workspace[data-center-view='graph'] .graph-search-icon {
+.workspace .graph-search-icon {
   position: absolute;
   inset-inline-start: 8px;
   inline-size: 14px;
@@ -773,7 +821,7 @@
   pointer-events: none;
 }
 
-.workspace[data-center-view='graph'] .graph-search-field input[type='search'] {
+.workspace .graph-search-field input[type='search'] {
   inline-size: 100%;
   min-height: 28px;
   height: 28px;
@@ -787,26 +835,26 @@
   line-height: 1;
 }
 
-.workspace[data-center-view='graph'] .graph-search-field input[type='search']::-webkit-search-cancel-button {
+.workspace .graph-search-field input[type='search']::-webkit-search-cancel-button {
   -webkit-appearance: none;
   appearance: none;
 }
 
-.workspace[data-center-view='graph'] .graph-search-field input[type='search']::placeholder {
+.workspace .graph-search-field input[type='search']::placeholder {
   color: var(--text-muted);
 }
 
-.workspace[data-center-view='graph'] .graph-search-field input[type='search']:hover {
+.workspace .graph-search-field input[type='search']:hover {
   border-color: var(--border-strong);
 }
 
-.workspace[data-center-view='graph'] .graph-search-field input[type='search']:focus-visible {
+.workspace .graph-search-field input[type='search']:focus-visible {
   outline: none;
   border-color: var(--focus-ring);
   box-shadow: 0 0 0 1px var(--focus-ring);
 }
 
-.workspace[data-center-view='graph'] .graph-search-clear {
+.workspace .graph-search-clear {
   position: absolute;
   inset-inline-end: 4px;
   display: inline-flex;
@@ -822,18 +870,18 @@
   cursor: pointer;
 }
 
-.workspace[data-center-view='graph'] .graph-search-clear svg.icon {
+.workspace .graph-search-clear svg.icon {
   inline-size: 12px;
   block-size: 12px;
 }
 
-.workspace[data-center-view='graph'] .graph-search-clear:hover {
+.workspace .graph-search-clear:hover {
   background: var(--surface-hover);
   color: var(--icon-active);
 }
 
 /* ONE unified button system across ALL toolbar controls */
-.workspace[data-center-view='graph'] .graph-layout {
+.workspace .graph-layout {
   display: inline-flex;
   align-items: center;
   flex: none;
@@ -844,14 +892,14 @@
   background: transparent;
 }
 
-.workspace[data-center-view='graph'] .graph-display-group {
+.workspace .graph-display-group {
   display: flex;
   align-items: center;
   flex: none;
   gap: 4px;
 }
 
-.workspace[data-center-view='graph'] .graph-controls .command {
+.workspace .graph-controls .command {
   min-height: 28px;
   height: 28px;
   padding: 0 9px;
@@ -866,17 +914,17 @@
   line-height: 1;
 }
 
-.workspace[data-center-view='graph'] .graph-controls .command:hover:not(:disabled) {
+.workspace .graph-controls .command:hover:not(:disabled) {
   background: var(--surface-hover);
   color: var(--text-primary);
 }
 
-.workspace[data-center-view='graph'] .graph-controls .command:active:not(:disabled) {
+.workspace .graph-controls .command:active:not(:disabled) {
   background: var(--surface-pressed);
 }
 
 /* Unified active state for Схема, Свободно, Номера, Модули, Help */
-.workspace[data-center-view='graph'] .graph-controls :is(
+.workspace .graph-controls :is(
   .command[aria-pressed='true'],
   .graph-more[open] > summary,
   .graph-help-button[aria-expanded='true']
@@ -888,23 +936,23 @@
   box-shadow: none;
 }
 
-.workspace[data-center-view='graph'] .graph-controls .command[aria-pressed='true']:hover {
+.workspace .graph-controls .command[aria-pressed='true']:hover {
   background: var(--surface-selected-hover);
   color: var(--text-primary);
 }
 
-.workspace[data-center-view='graph'] .graph-order svg.icon {
+.workspace .graph-order svg.icon {
   inline-size: 13.5px;
   block-size: 13.5px;
 }
 
-.workspace[data-center-view='graph'] .more-chevron {
+.workspace .more-chevron {
   inline-size: 12px !important;
   block-size: 12px !important;
   color: var(--icon-default);
 }
 
-.workspace[data-center-view='graph'] .graph-more-panel {
+.workspace .graph-more-panel {
   inset-block-start: calc(100% + 6px);
   border: 1px solid var(--border-default);
   border-radius: var(--g-radius-panel);
@@ -914,19 +962,19 @@
   gap: var(--g-space-2);
 }
 
-.workspace[data-center-view='graph'] .graph-more-panel label {
+.workspace .graph-more-panel label {
   font-size: 12px;
   font-weight: 500;
   color: var(--text-secondary);
 }
 
-.workspace[data-center-view='graph'] .graph-more-panel select {
+.workspace .graph-more-panel select {
   background: var(--surface-input);
   border: 1px solid var(--border-default);
   color: var(--text-primary);
 }
 
-.workspace[data-center-view='graph'] .graph-more-panel .command[type='submit'] {
+.workspace .graph-more-panel .command[type='submit'] {
   border: 1px solid var(--border-default);
   background: var(--surface-hover);
   color: var(--text-primary);
@@ -934,12 +982,12 @@
   justify-content: center;
 }
 
-.workspace[data-center-view='graph'] .graph-more-panel .command[type='submit']:hover {
+.workspace .graph-more-panel .command[type='submit']:hover {
   background: var(--surface-selected);
 }
 
 /* Right-aligned zoom + utility groups */
-.workspace[data-center-view='graph'] .graph-toolbar-end {
+.workspace .graph-toolbar-end {
   display: flex;
   align-items: center;
   flex: none;
@@ -947,42 +995,42 @@
   margin-inline-start: auto;
 }
 
-.workspace[data-center-view='graph'] .graph-zoom {
+.workspace .graph-zoom {
   display: inline-flex;
   align-items: center;
   gap: 2px;
 }
 
-.workspace[data-center-view='graph'] .graph-zoom .command:not(.graph-fit),
-.workspace[data-center-view='graph'] .graph-reset,
-.workspace[data-center-view='graph'] .graph-inspector,
-.workspace[data-center-view='graph'] .graph-help-button {
+.workspace .graph-zoom .command:not(.graph-fit),
+.workspace .graph-reset,
+.workspace .graph-inspector,
+.workspace .graph-help-button {
   inline-size: 28px;
   min-inline-size: 28px;
   padding: 0;
 }
 
-.workspace[data-center-view='graph'] .graph-zoom .graph-fit {
+.workspace .graph-zoom .graph-fit {
   padding: 0 8px;
   gap: 5px;
 }
 
-.workspace[data-center-view='graph'] .graph-zoom .graph-fit svg.icon {
+.workspace .graph-zoom .graph-fit svg.icon {
   inline-size: 14px;
   block-size: 14px;
 }
 
-.workspace[data-center-view='graph'] .graph-reset:disabled {
+.workspace .graph-reset:disabled {
   color: var(--text-muted);
   opacity: .42;
   cursor: default;
 }
 
-.workspace[data-center-view='graph'] .graph-help {
+.workspace .graph-help {
   margin-inline-start: 0;
 }
 
-.workspace[data-center-view='graph'] .graph-help-panel {
+.workspace .graph-help-panel {
   inset-block-start: calc(100% + 6px);
   border: 1px solid var(--border-default);
   border-radius: var(--g-radius-panel);
@@ -992,7 +1040,7 @@
   line-height: 1.5;
 }
 
-.workspace[data-center-view='graph'] .graph-help-panel .graph-key {
+.workspace .graph-help-panel .graph-key {
   box-shadow: none;
   padding: var(--g-space-2) 0 0;
   border-block-start: 1px solid var(--border-subtle);
@@ -1002,12 +1050,12 @@
 /* ============================================================
    4. Left Sidebar / File Tree (distinct sidebar surface)
    ============================================================ */
-.workspace[data-center-view='graph'] .file-browser {
+.workspace .file-browser {
   background: var(--surface-sidebar);
   border-inline-end: 1px solid var(--border-default);
 }
 
-.workspace[data-center-view='graph'] .tree-heading {
+.workspace .tree-heading {
   height: var(--g-tabbar-h);
   min-height: var(--g-tabbar-h);
   padding-inline: var(--g-space-3);
@@ -1015,27 +1063,27 @@
   border-block-end: 1px solid var(--border-default);
 }
 
-.workspace[data-center-view='graph'] .tree-heading h2 {
+.workspace .tree-heading h2 {
   font-size: 12.5px;
   font-weight: 500;
   color: var(--text-primary);
 }
 
-.workspace[data-center-view='graph'] .file-count {
+.workspace .file-count {
   font-size: 11.5px;
   color: var(--text-muted);
   font-variant-numeric: tabular-nums;
 }
 
-.workspace[data-center-view='graph'] .tree-scroll {
+.workspace .tree-scroll {
   padding: var(--g-space-1) 0 var(--g-space-3);
 }
 
-.workspace[data-center-view='graph'] .tree .tree::before {
+.workspace .tree .tree::before {
   background: var(--border-subtle);
 }
 
-.workspace[data-center-view='graph'] .tree-row {
+.workspace .tree-row {
   min-height: var(--g-row-h);
   padding: 2px 10px;
   padding-inline-start: calc(10px + var(--indent));
@@ -1049,21 +1097,21 @@
   line-height: 1.3;
 }
 
-.workspace[data-center-view='graph'] summary.tree-row {
+.workspace summary.tree-row {
   color: var(--text-primary);
   font-weight: 400;
 }
 
-.workspace[data-center-view='graph'] .tree-row:hover {
+.workspace .tree-row:hover {
   background: var(--surface-hover);
   color: var(--text-primary);
 }
 
-.workspace[data-center-view='graph'] .tree-row:active {
+.workspace .tree-row:active {
   background: var(--surface-pressed);
 }
 
-.workspace[data-center-view='graph'] .tree-link[aria-current='page'] {
+.workspace .tree-link[aria-current='page'] {
   background: var(--surface-selected);
   color: var(--text-primary);
   font-weight: 500;
@@ -1071,24 +1119,24 @@
   box-shadow: none;
 }
 
-.workspace[data-center-view='graph'] .tree-link[aria-current='page']:hover {
+.workspace .tree-link[aria-current='page']:hover {
   background: var(--surface-selected-hover);
   color: var(--text-primary);
 }
 
-.workspace[data-center-view='graph'] .tree-link[aria-current='page']:active {
+.workspace .tree-link[aria-current='page']:active {
   background: var(--surface-pressed);
 }
 
-.workspace[data-center-view='graph'] .tree-link[aria-current='page']::before {
+.workspace .tree-link[aria-current='page']::before {
   content: none;
 }
 
-.workspace[data-center-view='graph'] .tree-link[aria-current='page'] .entry-icon {
+.workspace .tree-link[aria-current='page'] .entry-icon {
   color: var(--icon-active);
 }
 
-.workspace[data-center-view='graph'] .role-dot {
+.workspace .role-dot {
   inline-size: 7px;
   block-size: 7px;
 }
@@ -1096,16 +1144,16 @@
 /* ============================================================
    5. Right Panel: Borderless Suggestions & Delta/Claude Composer
    ============================================================ */
-.workspace[data-center-view='graph'] .question-panel {
+.workspace .question-panel {
   background: var(--surface-sidebar);
   border-inline-start: 1px solid var(--border-default);
 }
 
-.workspace[data-center-view='graph'] .question-body {
+.workspace .question-body {
   padding: 12px 14px;
 }
 
-.workspace[data-center-view='graph'] .history-status:not(:empty) {
+.workspace .history-status:not(:empty) {
   padding: 16px 2px;
   border: 0;
   border-radius: 0;
@@ -1116,11 +1164,11 @@
 }
 
 /* Lighter empty state with interactive arrow rows (no card borders!) */
-.workspace[data-center-view='graph'] .questions-empty {
+.workspace .questions-empty {
   padding: 20px 0 8px;
 }
 
-.workspace[data-center-view='graph'] .questions-empty-title {
+.workspace .questions-empty-title {
   margin: 0;
   font-size: 14px;
   font-weight: 500;
@@ -1128,7 +1176,7 @@
   color: var(--text-primary);
 }
 
-.workspace[data-center-view='graph'] .questions-empty-hint {
+.workspace .questions-empty-hint {
   margin: 4px 0 0;
   font-size: 12.5px;
   font-weight: 400;
@@ -1136,13 +1184,13 @@
   color: var(--text-muted);
 }
 
-.workspace[data-center-view='graph'] .questions-suggestions {
+.workspace .questions-suggestions {
   display: grid;
   gap: 2px;
   margin-block-start: 14px;
 }
 
-.workspace[data-center-view='graph'] .questions-suggestion {
+.workspace .questions-suggestion {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -1161,28 +1209,28 @@
   cursor: pointer;
 }
 
-.workspace[data-center-view='graph'] .questions-suggestion .suggestion-arrow {
+.workspace .questions-suggestion .suggestion-arrow {
   inline-size: 13px;
   block-size: 13px;
   color: var(--text-muted);
   flex: none;
 }
 
-.workspace[data-center-view='graph'] .questions-suggestion:hover {
+.workspace .questions-suggestion:hover {
   background: var(--surface-hover);
   color: var(--text-primary);
 }
 
-.workspace[data-center-view='graph'] .questions-suggestion:hover .suggestion-arrow {
+.workspace .questions-suggestion:hover .suggestion-arrow {
   color: var(--icon-active);
 }
 
-.workspace[data-center-view='graph'] .questions-suggestion:active {
+.workspace .questions-suggestion:active {
   background: var(--surface-pressed);
 }
 
 /* Unified Delta / Claude Composer — Frosted Dark Glass & Snow Cap (edge-to-edge) */
-.workspace[data-center-view='graph'] .question-form {
+.workspace .question-form {
   padding: 14px 12px 12px;
   border-block-start: 0;
   background: transparent;
@@ -1190,7 +1238,7 @@
 }
 
 /* Layer 1: Outer container shadow (no black bezel frame — frost fills edge-to-edge) */
-.workspace[data-center-view='graph'] .composer-outer-frame {
+.workspace .composer-outer-frame {
   position: relative;
   padding: 0;
   border: 0;
@@ -1201,7 +1249,7 @@
 }
 
 /* Layer 6: Accumulated snow cap protruding above top edge */
-.workspace[data-center-view='graph'] .composer-snow {
+.workspace .composer-snow {
   position: absolute;
   inset-block-end: calc(100% - 1px);
   inset-inline: 14px;
@@ -1211,7 +1259,7 @@
   z-index: 4;
 }
 
-.workspace[data-center-view='graph'] .composer-snow-svg {
+.workspace .composer-snow-svg {
   display: block;
   inline-size: 100%;
   block-size: 100%;
@@ -1220,7 +1268,7 @@
 }
 
 /* Layer 2: Inner frosted glass surface (full width/height, overflow visible for popovers) */
-.workspace[data-center-view='graph'] .claude-composer {
+.workspace .claude-composer {
   position: relative;
   overflow: visible;
   border: 0;
@@ -1231,20 +1279,20 @@
   transition: box-shadow var(--g-dur-hover) var(--g-ease);
 }
 
-.workspace[data-center-view='graph'] .claude-composer:hover {
+.workspace .claude-composer:hover {
   box-shadow:
     inset 0 1px 0 var(--frost-inset-sheen),
     0 0 0 1px var(--frost-hover-ring);
 }
 
-.workspace[data-center-view='graph'] .claude-composer:focus-within {
+.workspace .claude-composer:focus-within {
   box-shadow:
     inset 0 1px 0 var(--frost-inset-sheen),
     0 0 0 1px var(--frost-focus-ring);
 }
 
 /* Layers 3–5: Clipped ambient lighting, procedural frost canvas & directional 1px inner rim */
-.workspace[data-center-view='graph'] .composer-frost-clip {
+.workspace .composer-frost-clip {
   position: absolute;
   inset: 0;
   border-radius: inherit;
@@ -1254,7 +1302,7 @@
   z-index: 1;
 }
 
-.workspace[data-center-view='graph'] .composer-frost-canvas {
+.workspace .composer-frost-canvas {
   display: block;
   inline-size: 100%;
   block-size: 100%;
@@ -1263,7 +1311,7 @@
 }
 
 /* Layer 7: Interactive content above all decorative layers (higher z-index than snow for popovers) */
-.workspace[data-center-view='graph'] .composer-content {
+.workspace .composer-content {
   position: relative;
   z-index: 10;
   display: flex;
@@ -1272,7 +1320,7 @@
   min-width: 0;
 }
 
-.workspace[data-center-view='graph'] .claude-composer textarea {
+.workspace .claude-composer textarea {
   display: block;
   inline-size: 100%;
   min-height: 28px;
@@ -1291,16 +1339,16 @@
   box-shadow: none;
 }
 
-.workspace[data-center-view='graph'] .claude-composer textarea::placeholder {
+.workspace .claude-composer textarea::placeholder {
   color: var(--frost-placeholder);
 }
 
-.workspace[data-center-view='graph'] .claude-composer textarea:focus-visible {
+.workspace .claude-composer textarea:focus-visible {
   outline: none;
   box-shadow: none;
 }
 
-.workspace[data-center-view='graph'] .composer-footer {
+.workspace .composer-footer {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1308,29 +1356,29 @@
   min-width: 0;
 }
 
-.workspace[data-center-view='graph'] .composer-controls,
-.workspace[data-center-view='graph'] .composer-actions {
+.workspace .composer-controls,
+.workspace .composer-actions {
   display: flex;
   align-items: center;
   gap: 2px;
   min-width: 0;
 }
 
-.workspace[data-center-view='graph'] .composer-controls {
+.workspace .composer-controls {
   flex: 1 1 auto;
 }
 
-.workspace[data-center-view='graph'] .composer-actions {
+.workspace .composer-actions {
   flex: none;
   gap: 4px;
 }
 
-.workspace[data-center-view='graph'] .composer-picker-wrap {
+.workspace .composer-picker-wrap {
   position: static;
   min-width: 0;
 }
 
-.workspace[data-center-view='graph'] .composer-picker {
+.workspace .composer-picker {
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -1350,41 +1398,41 @@
   cursor: pointer;
 }
 
-.workspace[data-center-view='graph'] .composer-picker:hover {
+.workspace .composer-picker:hover {
   background: var(--frost-control-bg-hover);
   color: var(--frost-control-hover);
 }
 
-.workspace[data-center-view='graph'] .composer-picker[aria-expanded='true'] {
+.workspace .composer-picker[aria-expanded='true'] {
   background: var(--frost-control-bg-active);
   border-color: var(--frost-control-border-active);
   color: var(--frost-control-hover);
 }
 
-.workspace[data-center-view='graph'] .composer-picker .model-dot {
+.workspace .composer-picker .model-dot {
   inline-size: 6px;
   block-size: 6px;
   flex: none;
 }
 
-.workspace[data-center-view='graph'] .composer-picker .picker-icon {
+.workspace .composer-picker .picker-icon {
   inline-size: 13.5px;
   block-size: 13.5px;
   color: var(--frost-icon);
   flex: none;
 }
 
-.workspace[data-center-view='graph'] .composer-picker:is(:hover, [aria-expanded='true']) .picker-icon {
+.workspace .composer-picker:is(:hover, [aria-expanded='true']) .picker-icon {
   color: var(--frost-control-hover);
 }
 
-.workspace[data-center-view='graph'] .picker-label {
+.workspace .picker-label {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.workspace[data-center-view='graph'] .picker-chevron {
+.workspace .picker-chevron {
   inline-size: 11px !important;
   block-size: 11px !important;
   color: var(--frost-chevron);
@@ -1392,7 +1440,7 @@
 }
 
 /* Upward Grouped Popover Menus (anchored above snow cap with ~8px gap, flush with composer edges) */
-.workspace[data-center-view='graph'] .composer-popover {
+.workspace .composer-popover {
   position: absolute;
   inset-block-end: calc(100% + 27px);
   inset-inline: 0;
@@ -1408,25 +1456,25 @@
   box-shadow: var(--shadow-md);
 }
 
-.workspace[data-center-view='graph'] .popover-header {
+.workspace .popover-header {
   padding: 4px 8px 6px;
   color: var(--text-primary);
   font-size: 12px;
   font-weight: 500;
 }
 
-.workspace[data-center-view='graph'] .popover-group + .popover-group {
+.workspace .popover-group + .popover-group {
   margin-block-start: 6px;
 }
 
-.workspace[data-center-view='graph'] .popover-group-label {
+.workspace .popover-group-label {
   padding: 2px 8px 4px;
   color: var(--text-muted);
   font-size: 11px;
   font-weight: 500;
 }
 
-.workspace[data-center-view='graph'] .popover-item {
+.workspace .popover-item {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -1442,34 +1490,34 @@
   cursor: pointer;
 }
 
-.workspace[data-center-view='graph'] .popover-item:hover:not(:disabled) {
+.workspace .popover-item:hover:not(:disabled) {
   background: var(--surface-hover);
 }
 
-.workspace[data-center-view='graph'] .popover-item[aria-checked='true'] {
+.workspace .popover-item[aria-checked='true'] {
   background: var(--surface-selected);
 }
 
-.workspace[data-center-view='graph'] .popover-item:disabled {
+.workspace .popover-item:disabled {
   opacity: .6;
   cursor: wait;
 }
 
-.workspace[data-center-view='graph'] .popover-item-icon {
+.workspace .popover-item-icon {
   inline-size: 14px;
   block-size: 14px;
   color: var(--icon-default);
   flex: none;
 }
 
-.workspace[data-center-view='graph'] .popover-item-body {
+.workspace .popover-item-body {
   display: grid;
   gap: 2px;
   min-width: 0;
   flex: 1 1 auto;
 }
 
-.workspace[data-center-view='graph'] .popover-item-title {
+.workspace .popover-item-title {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -1478,59 +1526,59 @@
   line-height: 1.25;
 }
 
-.workspace[data-center-view='graph'] .popover-item-title .model-dot {
+.workspace .popover-item-title .model-dot {
   inline-size: 6px;
   block-size: 6px;
   flex: none;
 }
 
-.workspace[data-center-view='graph'] .popover-item-sub {
+.workspace .popover-item-sub {
   color: var(--text-secondary);
   font-size: 11.5px;
   font-weight: 400;
   line-height: 1.35;
 }
 
-.workspace[data-center-view='graph'] .popover-item-warn {
+.workspace .popover-item-warn {
   color: var(--status-warn);
   font-size: 11.5px;
   line-height: 1.3;
 }
 
-.workspace[data-center-view='graph'] .popover-check {
+.workspace .popover-check {
   inline-size: 14px;
   block-size: 14px;
   color: var(--icon-active);
   flex: none;
 }
 
-.workspace[data-center-view='graph'] .popover-divider {
+.workspace .popover-divider {
   block-size: 1px;
   margin: 6px 4px;
   background: var(--border-subtle);
 }
 
-.workspace[data-center-view='graph'] .popover-settings-btn {
+.workspace .popover-settings-btn {
   color: var(--text-secondary);
 }
 
-.workspace[data-center-view='graph'] .popover-settings-btn .popover-item-title {
+.workspace .popover-settings-btn .popover-item-title {
   color: inherit;
   font-weight: 400;
 }
 
-.workspace[data-center-view='graph'] .popover-setup-chevron {
+.workspace .popover-setup-chevron {
   inline-size: 12px !important;
   block-size: 12px !important;
   color: var(--text-muted);
   transition: transform var(--g-dur-hover) var(--g-ease);
 }
 
-.workspace[data-center-view='graph'] .popover-setup-chevron.is-open {
+.workspace .popover-setup-chevron.is-open {
   transform: rotate(180deg);
 }
 
-.workspace[data-center-view='graph'] .popover-setup-info {
+.workspace .popover-setup-info {
   margin: 4px 4px 2px;
   padding: 8px;
   border-radius: var(--g-radius-sm);
@@ -1542,24 +1590,24 @@
   gap: 5px;
 }
 
-.workspace[data-center-view='graph'] .popover-setup-info p {
+.workspace .popover-setup-info p {
   margin: 0;
 }
 
-.workspace[data-center-view='graph'] .popover-scope-note {
+.workspace .popover-scope-note {
   color: var(--text-muted);
   border-block-start: 1px solid var(--border-subtle);
   padding-block-start: 5px;
 }
 
-.workspace[data-center-view='graph'] .popover-error {
+.workspace .popover-error {
   margin: 4px 8px 0;
   color: var(--status-warn);
   font-size: 11.5px;
 }
 
 /* DeepWiki separate quiet action + ArrowUp circular send button */
-.workspace[data-center-view='graph'] .composer-wiki {
+.workspace .composer-wiki {
   min-height: 26px;
   height: 26px;
   padding: 0 6px;
@@ -1571,16 +1619,16 @@
   font-weight: 400;
 }
 
-.workspace[data-center-view='graph'] .composer-wiki:hover:not(:disabled) {
+.workspace .composer-wiki:hover:not(:disabled) {
   background: var(--frost-control-bg-hover);
   color: var(--frost-control-hover);
 }
 
-.workspace[data-center-view='graph'] .composer-wiki:active:not(:disabled) {
+.workspace .composer-wiki:active:not(:disabled) {
   background: var(--frost-control-bg-active);
 }
 
-.workspace[data-center-view='graph'] .composer-send {
+.workspace .composer-send {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1595,17 +1643,17 @@
   cursor: pointer;
 }
 
-.workspace[data-center-view='graph'] .composer-send svg.icon {
+.workspace .composer-send svg.icon {
   inline-size: 14px;
   block-size: 14px;
   stroke-width: 1.75;
 }
 
-.workspace[data-center-view='graph'] .composer-send:hover:not(:disabled) {
+.workspace .composer-send:hover:not(:disabled) {
   background: var(--frost-send-hover);
 }
 
-.workspace[data-center-view='graph'] .composer-send:disabled {
+.workspace .composer-send:disabled {
   background: var(--frost-send-disabled-bg);
   border: 1px solid var(--frost-send-disabled-border);
   color: var(--frost-send-disabled-fg);
@@ -1613,27 +1661,27 @@
   cursor: default;
 }
 
-.workspace[data-center-view='graph'] .question-status:not(:empty),
-.workspace[data-center-view='graph'] .question-error {
+.workspace .question-status:not(:empty),
+.workspace .question-error {
   margin-block-start: 6px;
   font-size: 12px;
 }
 
-.workspace[data-center-view='graph'] .search-form {
+.workspace .search-form {
   padding: 10px var(--g-space-3) var(--g-space-3);
   background: var(--surface-sidebar);
   border-block-end: 1px solid var(--border-subtle);
   box-shadow: none;
 }
 
-.workspace[data-center-view='graph'] .search-form label {
+.workspace .search-form label {
   font-size: 12px;
   font-weight: 500;
   color: var(--text-secondary);
   margin-block-end: 6px;
 }
 
-.workspace[data-center-view='graph'] .search-form input {
+.workspace .search-form input {
   min-height: 30px;
   padding: 0 10px;
   border: 1px solid var(--border-default);
@@ -1644,7 +1692,7 @@
   font-size: 13px;
 }
 
-.workspace[data-center-view='graph'] .import-button {
+.workspace .import-button {
   min-height: 28px;
   padding: 0 12px;
   border: 1px solid var(--border-default);
@@ -1655,40 +1703,40 @@
   font-weight: 500;
 }
 
-.workspace[data-center-view='graph'] .import-button:hover:not(:disabled, [aria-disabled='true']) {
+.workspace .import-button:hover:not(:disabled, [aria-disabled='true']) {
   background: var(--surface-selected-hover);
 }
 
 /* Status dot semantic colors (green ready / warm warn unavailable) */
-.workspace[data-center-view='graph'] .model-dot[data-ready='true'] {
+.workspace .model-dot[data-ready='true'] {
   background: var(--status-ready);
 }
 
-.workspace[data-center-view='graph'] .model-dot[data-ready='false'] {
+.workspace .model-dot[data-ready='false'] {
   background: var(--status-warn);
 }
 
 /* ============================================================
    6. Graph Dock / Inspector
    ============================================================ */
-.workspace[data-center-view='graph'] .graph-dock {
+.workspace .graph-dock {
   box-shadow: none;
   border-block-start: 1px solid var(--border-default);
 }
 
-.workspace[data-center-view='graph'] .graph-details {
+.workspace .graph-details {
   padding: var(--g-space-3) var(--g-space-4) var(--g-space-4);
   gap: var(--g-space-3);
   background: var(--surface-sidebar);
   font-size: 13px;
 }
 
-.workspace[data-center-view='graph'] .graph-details-title h2 {
+.workspace .graph-details-title h2 {
   font-size: 15px;
   font-weight: 600;
 }
 
-.workspace[data-center-view='graph'] .graph-details-actions .command {
+.workspace .graph-details-actions .command {
   min-height: 26px;
   padding: 0 8px;
   border: 1px solid transparent;
@@ -1698,35 +1746,35 @@
   font-weight: 500;
 }
 
-.workspace[data-center-view='graph'] .graph-details-actions .command:hover {
+.workspace .graph-details-actions .command:hover {
   background: var(--surface-hover);
   color: var(--text-primary);
 }
 
-.workspace[data-center-view='graph'] .graph-card {
+.workspace .graph-card {
   padding: 10px 12px;
   border: 1px solid var(--border-subtle);
   border-radius: var(--g-radius-md);
   background: var(--surface-workspace);
 }
 
-.workspace[data-center-view='graph'] .graph-card h3 {
+.workspace .graph-card h3 {
   font-size: 13px;
   font-weight: 500;
 }
 
-.workspace[data-center-view='graph'] .graph-impact {
+.workspace .graph-impact {
   background: var(--surface-popover);
   border-color: var(--border-default);
 }
 
-.workspace[data-center-view='graph'] .graph-count,
-.workspace[data-center-view='graph'] .graph-chip {
+.workspace .graph-count,
+.workspace .graph-chip {
   background: var(--surface-selected);
   color: var(--text-primary);
 }
 
-.workspace[data-center-view='graph'] .inspector-empty {
+.workspace .inspector-empty {
   padding: var(--g-space-4) var(--g-space-3);
   font-size: 13px;
   line-height: 1.5;
@@ -1736,7 +1784,7 @@
 /* ============================================================
    7. Compact Bottom Status Bar (26px, non-duplicate indicator)
    ============================================================ */
-.workspace[data-center-view='graph'] .workspace-statusbar {
+.workspace .workspace-statusbar {
   grid-area: statusbar;
   position: relative;
   z-index: 5;
@@ -1754,25 +1802,25 @@
   line-height: 1.2;
 }
 
-.workspace[data-center-view='graph'] .statusbar-left,
-.workspace[data-center-view='graph'] .statusbar-right {
+.workspace .statusbar-left,
+.workspace .statusbar-right {
   display: flex;
   align-items: center;
   gap: 8px;
   min-width: 0;
 }
 
-.workspace[data-center-view='graph'] .statusbar-item {
+.workspace .statusbar-item {
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
 
-.workspace[data-center-view='graph'] .statusbar-sep {
+.workspace .statusbar-sep {
   opacity: .5;
   user-select: none;
 }
 
-.workspace[data-center-view='graph'] .statusbar-file {
+.workspace .statusbar-file {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1781,7 +1829,7 @@
   color: var(--text-muted);
 }
 
-.workspace[data-center-view='graph'] .statusbar-conn {
+.workspace .statusbar-conn {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -1790,11 +1838,11 @@
   color: var(--text-secondary);
 }
 
-.workspace[data-center-view='graph'] .statusbar-conn[data-ready='false'] {
+.workspace .statusbar-conn[data-ready='false'] {
   color: var(--status-warn);
 }
 
-.workspace[data-center-view='graph'] .statusbar-conn .model-dot {
+.workspace .statusbar-conn .model-dot {
   inline-size: 6px;
   block-size: 6px;
 }
@@ -1803,7 +1851,7 @@
    8. Container-Aware Responsive Adjustments
    ============================================================ */
 @container graph-pane (max-width: 780px) {
-  .workspace[data-center-view='graph'] .graph-fit-label {
+  .workspace .graph-fit-label {
     position: absolute;
     inline-size: 1px;
     block-size: 1px;
@@ -1812,20 +1860,20 @@
     white-space: nowrap;
   }
 
-  .workspace[data-center-view='graph'] .graph-zoom .graph-fit {
+  .workspace .graph-zoom .graph-fit {
     inline-size: 28px;
     min-inline-size: 28px;
     padding: 0;
   }
 
-  .workspace[data-center-view='graph'] .graph-search-field {
+  .workspace .graph-search-field {
     flex: 1 1 124px;
     max-inline-size: 170px;
   }
 }
 
 @container graph-pane (max-width: 660px) {
-  .workspace[data-center-view='graph'] .center-graph .graph-controls {
+  .workspace .center-graph .graph-controls {
     flex-wrap: wrap;
     height: auto;
     min-height: var(--g-subbar-h);
@@ -1833,47 +1881,47 @@
     gap: 5px 6px;
   }
 
-  .workspace[data-center-view='graph'] .graph-controls > .toolbar-divider {
+  .workspace .graph-controls > .toolbar-divider {
     display: none;
   }
 
-  .workspace[data-center-view='graph'] .graph-search-field {
+  .workspace .graph-search-field {
     flex: 1 1 140px;
     max-inline-size: none;
   }
 
-  .workspace[data-center-view='graph'] .graph-toolbar-end {
+  .workspace .graph-toolbar-end {
     margin-inline-start: auto;
   }
 }
 
 /* Narrow right panel: keep model + mode + DeepWiki + Send cleanly separated */
 @container (max-width: 21.5rem) {
-  .workspace[data-center-view='graph'] .composer-picker {
+  .workspace .composer-picker {
     padding: 0 5px;
     font-size: 11.5px;
     gap: 4px;
   }
 
-  .workspace[data-center-view='graph'] .composer-wiki {
+  .workspace .composer-wiki {
     padding: 0 5px;
     font-size: 11.5px;
   }
 
-  .workspace[data-center-view='graph'] .composer-footer {
+  .workspace .composer-footer {
     gap: 4px;
   }
 }
 
 @media (max-width: 1080px) {
-  .workspace[data-center-view='graph'] .statusbar-files,
-  .workspace[data-center-view='graph'] .statusbar-files + .statusbar-file-sep {
+  .workspace .statusbar-files,
+  .workspace .statusbar-files + .statusbar-file-sep {
     display: none;
   }
 }
 
 @media (max-width: 60rem) {
-  .workspace[data-center-view='graph']:has(> .question-panel:not([hidden])) {
+  .workspace:has(> .question-panel:not([hidden])) {
     grid-template-areas:
       'toolbar'
       'question'
@@ -1883,12 +1931,12 @@
 }
 
 @media (max-width: 46rem) {
-  .workspace[data-center-view='graph'] .statusbar-file,
-  .workspace[data-center-view='graph'] .statusbar-file-sep {
+  .workspace .statusbar-file,
+  .workspace .statusbar-file-sep {
     display: none;
   }
 
-  .workspace[data-center-view='graph'] .repo-switch-trigger {
+  .workspace .repo-switch-trigger {
     max-inline-size: 54vw;
   }
 }
@@ -1897,7 +1945,7 @@
    9. Unified UI Primitives (Tooltip, DropdownMenu, SelectMenu, Combobox)
    Mounted as portals inside .workspace so all 4 theme tokens apply.
    ============================================================ */
-.workspace[data-center-view='graph'] .ui-tooltip {
+.workspace .ui-tooltip {
   position: fixed;
   z-index: 950;
   display: inline-flex;
@@ -1919,7 +1967,7 @@
   animation: ui-fade-in 110ms var(--g-ease);
 }
 
-.workspace[data-center-view='graph'] .ui-tooltip-kbd {
+.workspace .ui-tooltip-kbd {
   padding: 1px 4px;
   border: 1px solid var(--border-default);
   border-radius: 4px;
@@ -1936,7 +1984,7 @@
   to { opacity: 1; transform: translateY(0); }
 }
 
-.workspace[data-center-view='graph'] .ui-menu {
+.workspace .ui-menu {
   position: fixed;
   z-index: 900;
   display: flex;
@@ -1956,19 +2004,19 @@
   animation: ui-fade-in 120ms var(--g-ease);
 }
 
-.workspace[data-center-view='graph'] .ui-menu-section {
+.workspace .ui-menu-section {
   display: flex;
   flex-direction: column;
   gap: 1px;
 }
 
-.workspace[data-center-view='graph'] .ui-menu-section + .ui-menu-section {
+.workspace .ui-menu-section + .ui-menu-section {
   margin-block-start: 4px;
   padding-block-start: 4px;
   border-block-start: 1px solid var(--border-subtle);
 }
 
-.workspace[data-center-view='graph'] .ui-menu-label {
+.workspace .ui-menu-label {
   padding: 4px 8px 3px;
   font-size: 11px;
   font-weight: 500;
@@ -1977,13 +2025,13 @@
   user-select: none;
 }
 
-.workspace[data-center-view='graph'] .ui-menu-divider {
+.workspace .ui-menu-divider {
   block-size: 1px;
   margin: 4px;
   background: var(--border-subtle);
 }
 
-.workspace[data-center-view='graph'] .ui-menu-item {
+.workspace .ui-menu-item {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -2002,31 +2050,31 @@
   transition: background-color 100ms var(--g-ease), color 100ms var(--g-ease);
 }
 
-.workspace[data-center-view='graph'] .ui-menu-item:hover:not(:disabled),
-.workspace[data-center-view='graph'] .ui-menu-item.is-highlighted:not(:disabled),
-.workspace[data-center-view='graph'] .ui-menu-item:focus-visible {
+.workspace .ui-menu-item:hover:not(:disabled),
+.workspace .ui-menu-item.is-highlighted:not(:disabled),
+.workspace .ui-menu-item:focus-visible {
   background: var(--surface-hover);
   outline: none;
 }
 
-.workspace[data-center-view='graph'] .ui-menu-item.is-selected,
-.workspace[data-center-view='graph'] .ui-menu-item.is-active {
+.workspace .ui-menu-item.is-selected,
+.workspace .ui-menu-item.is-active {
   background: var(--surface-selected);
 }
 
-.workspace[data-center-view='graph'] .ui-menu-item:disabled {
+.workspace .ui-menu-item:disabled {
   opacity: 0.5;
   cursor: default;
 }
 
-.workspace[data-center-view='graph'] .ui-menu-item-icon {
+.workspace .ui-menu-item-icon {
   inline-size: 14px;
   block-size: 14px;
   color: var(--icon-default);
   flex: none;
 }
 
-.workspace[data-center-view='graph'] .ui-menu-item-body {
+.workspace .ui-menu-item-body {
   display: flex;
   flex-direction: column;
   gap: 1px;
@@ -2034,7 +2082,7 @@
   flex: 1 1 auto;
 }
 
-.workspace[data-center-view='graph'] .ui-menu-item-title {
+.workspace .ui-menu-item-title {
   color: var(--text-primary);
   font-weight: 500;
   overflow: hidden;
@@ -2042,7 +2090,7 @@
   white-space: nowrap;
 }
 
-.workspace[data-center-view='graph'] .ui-menu-item-desc {
+.workspace .ui-menu-item-desc {
   color: var(--text-secondary);
   font-size: 11.5px;
   font-weight: 400;
@@ -2050,7 +2098,7 @@
   white-space: normal;
 }
 
-.workspace[data-center-view='graph'] .ui-menu-check-slot {
+.workspace .ui-menu-check-slot {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -2059,18 +2107,18 @@
   flex: none;
 }
 
-.workspace[data-center-view='graph'] .ui-menu-check {
+.workspace .ui-menu-check {
   inline-size: 14px;
   block-size: 14px;
   color: var(--icon-active);
 }
 
 /* Custom Select Trigger */
-.workspace[data-center-view='graph'] .ui-select {
+.workspace .ui-select {
   min-inline-size: 0;
 }
 
-.workspace[data-center-view='graph'] .ui-select-trigger {
+.workspace .ui-select-trigger {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -2090,25 +2138,25 @@
   transition: border-color 120ms var(--g-ease), background-color 120ms var(--g-ease);
 }
 
-.workspace[data-center-view='graph'] .ui-select-trigger:hover {
+.workspace .ui-select-trigger:hover {
   border-color: var(--border-strong);
   background: var(--surface-hover);
 }
 
-.workspace[data-center-view='graph'] .ui-select-trigger[aria-expanded='true'],
-.workspace[data-center-view='graph'] .ui-select-trigger:focus-visible {
+.workspace .ui-select-trigger[aria-expanded='true'],
+.workspace .ui-select-trigger:focus-visible {
   outline: none;
   border-color: var(--focus-ring);
 }
 
-.workspace[data-center-view='graph'] .ui-select-trigger-icon {
+.workspace .ui-select-trigger-icon {
   inline-size: 13.5px;
   block-size: 13.5px;
   color: var(--icon-default);
   flex: none;
 }
 
-.workspace[data-center-view='graph'] .ui-select-trigger-label {
+.workspace .ui-select-trigger-label {
   flex: 1 1 auto;
   min-inline-size: 0;
   overflow: hidden;
@@ -2117,7 +2165,7 @@
   text-align: start;
 }
 
-.workspace[data-center-view='graph'] .ui-select-chevron {
+.workspace .ui-select-chevron {
   inline-size: 12px;
   block-size: 12px;
   color: var(--text-muted);
@@ -2125,17 +2173,17 @@
   transition: transform 120ms var(--g-ease);
 }
 
-.workspace[data-center-view='graph'] .ui-select-chevron.is-open {
+.workspace .ui-select-chevron.is-open {
   transform: rotate(180deg);
 }
 
 /* Quick-Open Module Combobox */
-.workspace[data-center-view='graph'] .ui-combobox {
+.workspace .ui-combobox {
   flex: 0 1 224px;
   min-inline-size: 140px;
 }
 
-.workspace[data-center-view='graph'] .ui-combobox input[type='text'] {
+.workspace .ui-combobox input[type='text'] {
   inline-size: 100%;
   min-height: 28px;
   height: 28px;
@@ -2150,43 +2198,43 @@
   transition: border-color 120ms var(--g-ease);
 }
 
-.workspace[data-center-view='graph'] .ui-combobox input[type='text']::placeholder {
+.workspace .ui-combobox input[type='text']::placeholder {
   color: var(--text-muted);
 }
 
-.workspace[data-center-view='graph'] .ui-combobox input[type='text']:hover {
+.workspace .ui-combobox input[type='text']:hover {
   border-color: var(--border-strong);
 }
 
-.workspace[data-center-view='graph'] .ui-combobox input[type='text']:focus-visible {
+.workspace .ui-combobox input[type='text']:focus-visible {
   outline: none;
   border-color: var(--focus-ring);
 }
 
-.workspace[data-center-view='graph'] .ui-combobox-list {
+.workspace .ui-combobox-list {
   inline-size: min(360px, calc(100vw - 16px));
 }
 
-.workspace[data-center-view='graph'] .ui-combobox-item {
+.workspace .ui-combobox-item {
   min-block-size: 36px;
   padding: 5px 8px;
 }
 
-.workspace[data-center-view='graph'] .ui-combo-dot {
+.workspace .ui-combo-dot {
   inline-size: 7px;
   block-size: 7px;
   border-radius: 50%;
   flex: none;
 }
 
-.workspace[data-center-view='graph'] .ui-combo-title {
+.workspace .ui-combo-title {
   display: inline-flex;
   align-items: center;
   gap: 6px;
   min-inline-size: 0;
 }
 
-.workspace[data-center-view='graph'] .ui-combo-name {
+.workspace .ui-combo-name {
   font-family: var(--mono);
   font-size: 12.5px;
   font-weight: 500;
@@ -2196,7 +2244,7 @@
   white-space: nowrap;
 }
 
-.workspace[data-center-view='graph'] .ui-combo-num {
+.workspace .ui-combo-num {
   padding: 0 4px;
   border-radius: 3px;
   background: var(--surface-selected);
@@ -2207,7 +2255,7 @@
   flex: none;
 }
 
-.workspace[data-center-view='graph'] .ui-combo-path {
+.workspace .ui-combo-path {
   font-size: 11.5px;
   color: var(--text-muted);
   overflow: hidden;
@@ -2215,21 +2263,21 @@
   white-space: nowrap;
 }
 
-.workspace[data-center-view='graph'] .ui-match {
+.workspace .ui-match {
   background: color-mix(in srgb, var(--accent) 22%, transparent);
   color: inherit;
   border-radius: 2px;
   padding: 0;
 }
 
-.workspace[data-center-view='graph'] .ui-combo-actions {
+.workspace .ui-combo-actions {
   display: inline-flex;
   align-items: center;
   gap: 4px;
   flex: none;
 }
 
-.workspace[data-center-view='graph'] .ui-combo-open {
+.workspace .ui-combo-open {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -2244,34 +2292,34 @@
   cursor: pointer;
 }
 
-.workspace[data-center-view='graph'] .ui-combobox-item:is(:hover, .is-highlighted) .ui-combo-open,
-.workspace[data-center-view='graph'] .ui-combo-open:focus-visible {
+.workspace .ui-combobox-item:is(:hover, .is-highlighted) .ui-combo-open,
+.workspace .ui-combo-open:focus-visible {
   opacity: 1;
 }
 
-.workspace[data-center-view='graph'] .ui-combo-open:hover {
+.workspace .ui-combo-open:hover {
   background: var(--surface-selected);
   color: var(--text-primary);
 }
 
-.workspace[data-center-view='graph'] .ui-combo-open svg.icon {
+.workspace .ui-combo-open svg.icon {
   inline-size: 13px;
   block-size: 13px;
 }
 
-.workspace[data-center-view='graph'] .ui-combobox-empty {
+.workspace .ui-combobox-empty {
   padding: 16px 12px;
   text-align: center;
 }
 
-.workspace[data-center-view='graph'] .ui-combobox-empty p {
+.workspace .ui-combobox-empty p {
   margin: 0;
   font-size: 13px;
   font-weight: 500;
   color: var(--text-primary);
 }
 
-.workspace[data-center-view='graph'] .ui-combobox-empty span {
+.workspace .ui-combobox-empty span {
   display: block;
   margin-block-start: 3px;
   font-size: 12px;
@@ -2281,7 +2329,7 @@
 /* ============================================================
    10. Streamlined Graph Toolbar (SegmentedControl, Zoom %, View Menu)
    ============================================================ */
-.workspace[data-center-view='graph'] .graph-segmented {
+.workspace .graph-segmented {
   display: inline-flex;
   align-items: center;
   gap: 2px;
@@ -2291,7 +2339,7 @@
   background: var(--surface-input);
 }
 
-.workspace[data-center-view='graph'] .graph-segmented .command {
+.workspace .graph-segmented .command {
   height: 24px;
   min-height: 24px;
   padding: 0 9px;
@@ -2303,19 +2351,19 @@
   font-weight: 400;
 }
 
-.workspace[data-center-view='graph'] .graph-segmented .command:hover {
+.workspace .graph-segmented .command:hover {
   color: var(--text-primary);
   background: var(--surface-hover);
 }
 
-.workspace[data-center-view='graph'] .graph-segmented .command[aria-pressed='true'] {
+.workspace .graph-segmented .command[aria-pressed='true'] {
   background: var(--surface-selected);
   color: var(--text-primary);
   font-weight: 500;
   border-color: transparent;
 }
 
-.workspace[data-center-view='graph'] .graph-zoom-pct {
+.workspace .graph-zoom-pct {
   min-inline-size: 46px;
   padding: 0 5px !important;
   font-family: var(--g-font-ui);
@@ -2325,27 +2373,27 @@
   justify-content: center;
 }
 
-.workspace[data-center-view='graph'] .graph-zoom-pct:hover {
+.workspace .graph-zoom-pct:hover {
   color: var(--text-primary) !important;
 }
 
-.workspace[data-center-view='graph'] .graph-view-trigger {
+.workspace .graph-view-trigger {
   gap: 5px;
   padding: 0 8px;
 }
 
-.workspace[data-center-view='graph'] .graph-view-trigger svg.icon {
+.workspace .graph-view-trigger svg.icon {
   inline-size: 14px;
   block-size: 14px;
 }
 
-.workspace[data-center-view='graph'] .graph-view-trigger[aria-expanded='true'] {
+.workspace .graph-view-trigger[aria-expanded='true'] {
   background: var(--surface-selected);
   border-color: var(--border-default);
   color: var(--text-primary);
 }
 
-.workspace[data-center-view='graph'] .graph-help-panel {
+.workspace .graph-help-panel {
   position: absolute;
   inset-block-start: calc(100% + 6px);
   inset-inline-end: var(--g-space-3);
@@ -2361,11 +2409,11 @@
   line-height: 1.5;
 }
 
-.workspace[data-center-view='graph'] .graph-help-panel p {
+.workspace .graph-help-panel p {
   margin: 0 0 8px;
 }
 
-.workspace[data-center-view='graph'] .graph-help-head {
+.workspace .graph-help-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -2374,7 +2422,7 @@
   font-size: 13px;
 }
 
-.workspace[data-center-view='graph'] .graph-help-close {
+.workspace .graph-help-close {
   inline-size: 24px;
   min-inline-size: 24px;
   height: 24px;
@@ -2385,7 +2433,7 @@
 /* ============================================================
    11. Redesigned Right Tab «Карта» (Collapsible Guide & Compact Rows)
    ============================================================ */
-.workspace[data-center-view='graph'] .map-header {
+.workspace .map-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -2396,14 +2444,14 @@
   flex: none;
 }
 
-.workspace[data-center-view='graph'] .map-header-text {
+.workspace .map-header-text {
   display: flex;
   flex-direction: column;
   gap: 1px;
   min-inline-size: 0;
 }
 
-.workspace[data-center-view='graph'] .map-header-title {
+.workspace .map-header-title {
   margin: 0;
   font-size: 13px;
   font-weight: 500;
@@ -2411,7 +2459,7 @@
   line-height: 1.3;
 }
 
-.workspace[data-center-view='graph'] .map-header-sub {
+.workspace .map-header-sub {
   font-size: 11.5px;
   color: var(--text-muted);
   white-space: nowrap;
@@ -2419,7 +2467,7 @@
   text-overflow: ellipsis;
 }
 
-.workspace[data-center-view='graph'] .map-build-btn {
+.workspace .map-build-btn {
   height: 28px;
   min-height: 28px;
   padding: 0 10px;
@@ -2433,17 +2481,17 @@
   flex: none;
 }
 
-.workspace[data-center-view='graph'] .map-build-btn:hover:not(:disabled) {
+.workspace .map-build-btn:hover:not(:disabled) {
   background: var(--surface-selected-hover);
   border-color: var(--border-strong);
 }
 
-.workspace[data-center-view='graph'] .map-build-btn:disabled {
+.workspace .map-build-btn:disabled {
   opacity: 0.6;
   cursor: wait;
 }
 
-.workspace[data-center-view='graph'] .map-refresh-btn {
+.workspace .map-refresh-btn {
   inline-size: 28px;
   min-inline-size: 28px;
   height: 28px;
@@ -2456,38 +2504,38 @@
   flex: none;
 }
 
-.workspace[data-center-view='graph'] .map-refresh-btn:hover:not(:disabled) {
+.workspace .map-refresh-btn:hover:not(:disabled) {
   background: var(--surface-hover);
   color: var(--icon-active);
 }
 
-.workspace[data-center-view='graph'] .map-body {
+.workspace .map-body {
   padding: 6px 0 16px;
 }
 
-.workspace[data-center-view='graph'] .map-inline-error {
+.workspace .map-inline-error {
   padding: 8px 14px;
   font-size: 12.5px;
 }
 
-.workspace[data-center-view='graph'] .map-quiet-status {
+.workspace .map-quiet-status {
   margin: 0;
   padding: 16px 14px;
   font-size: 12.5px;
   color: var(--text-muted);
 }
 
-.workspace[data-center-view='graph'] .map-ai-sections {
+.workspace .map-ai-sections {
   margin-block-start: 6px;
   border-block-start: 1px solid var(--border-subtle);
   padding-block-start: 4px;
 }
 
-.workspace[data-center-view='graph'] .map-section + .map-section {
+.workspace .map-section + .map-section {
   border-block-start: 1px solid var(--border-subtle);
 }
 
-.workspace[data-center-view='graph'] .map-section-toggle {
+.workspace .map-section-toggle {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -2503,11 +2551,11 @@
   cursor: pointer;
 }
 
-.workspace[data-center-view='graph'] .map-section-toggle:hover {
+.workspace .map-section-toggle:hover {
   background: var(--surface-hover);
 }
 
-.workspace[data-center-view='graph'] .map-section-chevron {
+.workspace .map-section-chevron {
   inline-size: 13px;
   block-size: 13px;
   color: var(--text-muted);
@@ -2515,11 +2563,11 @@
   flex: none;
 }
 
-.workspace[data-center-view='graph'] .map-section.is-open .map-section-chevron {
+.workspace .map-section.is-open .map-section-chevron {
   transform: rotate(90deg);
 }
 
-.workspace[data-center-view='graph'] .map-section-title {
+.workspace .map-section-title {
   flex: 1 1 auto;
   min-inline-size: 0;
   overflow: hidden;
@@ -2527,7 +2575,7 @@
   white-space: nowrap;
 }
 
-.workspace[data-center-view='graph'] .map-section-count {
+.workspace .map-section-count {
   font-size: 11.5px;
   font-weight: 400;
   color: var(--text-muted);
@@ -2535,18 +2583,18 @@
   flex: none;
 }
 
-.workspace[data-center-view='graph'] .map-section-body {
+.workspace .map-section-body {
   padding: 0 0 8px;
 }
 
-.workspace[data-center-view='graph'] .map-section-desc {
+.workspace .map-section-desc {
   margin: 0 14px 6px;
   font-size: 12px;
   line-height: 1.45;
   color: var(--text-secondary);
 }
 
-.workspace[data-center-view='graph'] .map-rows {
+.workspace .map-rows {
   list-style: none;
   margin: 0;
   padding: 0;
@@ -2554,18 +2602,18 @@
   flex-direction: column;
 }
 
-.workspace[data-center-view='graph'] .map-row-main {
+.workspace .map-row-main {
   display: flex;
   align-items: flex-start;
   gap: 2px;
   padding: 0 8px 0 6px;
 }
 
-.workspace[data-center-view='graph'] .map-row-main:hover {
+.workspace .map-row-main:hover {
   background: var(--surface-hover);
 }
 
-.workspace[data-center-view='graph'] .map-row-link {
+.workspace .map-row-link {
   display: flex;
   align-items: flex-start;
   gap: 8px;
@@ -2577,12 +2625,12 @@
   text-decoration: none;
 }
 
-.workspace[data-center-view='graph'] .map-row-link:focus-visible {
+.workspace .map-row-link:focus-visible {
   outline: 1.5px solid var(--focus-ring);
   outline-offset: -1px;
 }
 
-.workspace[data-center-view='graph'] .map-role-dot {
+.workspace .map-role-dot {
   inline-size: 7px;
   block-size: 7px;
   border-radius: 50%;
@@ -2590,7 +2638,7 @@
   flex: none;
 }
 
-.workspace[data-center-view='graph'] .map-row-icon {
+.workspace .map-row-icon {
   inline-size: 14px;
   block-size: 14px;
   color: var(--icon-default);
@@ -2598,7 +2646,7 @@
   flex: none;
 }
 
-.workspace[data-center-view='graph'] .map-row-index {
+.workspace .map-row-index {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -2614,7 +2662,7 @@
   flex: none;
 }
 
-.workspace[data-center-view='graph'] .map-row-text {
+.workspace .map-row-text {
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -2622,14 +2670,14 @@
   flex: 1 1 auto;
 }
 
-.workspace[data-center-view='graph'] .map-row-file-line {
+.workspace .map-row-file-line {
   display: flex;
   align-items: baseline;
   gap: 6px;
   min-inline-size: 0;
 }
 
-.workspace[data-center-view='graph'] .map-row-file {
+.workspace .map-row-file {
   font-family: var(--mono);
   font-size: 12.5px;
   font-weight: 500;
@@ -2639,7 +2687,7 @@
   text-overflow: ellipsis;
 }
 
-.workspace[data-center-view='graph'] .map-row-folder {
+.workspace .map-row-folder {
   font-size: 11px;
   color: var(--text-muted);
   white-space: nowrap;
@@ -2647,14 +2695,14 @@
   text-overflow: ellipsis;
 }
 
-.workspace[data-center-view='graph'] .map-row-desc {
+.workspace .map-row-desc {
   font-size: 12px;
   line-height: 1.42;
   color: var(--text-secondary);
   overflow-wrap: anywhere;
 }
 
-.workspace[data-center-view='graph'] .map-row-desc code {
+.workspace .map-row-desc code {
   padding: 0 3px;
   border-radius: 3px;
   background: var(--surface-selected);
@@ -2663,7 +2711,7 @@
   font-size: 11px;
 }
 
-.workspace[data-center-view='graph'] .map-row-lines {
+.workspace .map-row-lines {
   font-family: var(--mono);
   font-size: 11px;
   color: var(--text-muted);
@@ -2673,7 +2721,7 @@
   flex: none;
 }
 
-.workspace[data-center-view='graph'] .map-row-gh {
+.workspace .map-row-gh {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -2687,16 +2735,16 @@
   transition: opacity 100ms var(--g-ease), background-color 100ms var(--g-ease), color 100ms var(--g-ease);
 }
 
-.workspace[data-center-view='graph'] .map-row-main:is(:hover, :focus-within) .map-row-gh {
+.workspace .map-row-main:is(:hover, :focus-within) .map-row-gh {
   opacity: 1;
 }
 
-.workspace[data-center-view='graph'] .map-row-gh:hover {
+.workspace .map-row-gh:hover {
   background: var(--surface-selected);
   color: var(--text-primary);
 }
 
-.workspace[data-center-view='graph'] .map-row-gh svg.icon {
+.workspace .map-row-gh svg.icon {
   inline-size: 12.5px;
   block-size: 12.5px;
 }
@@ -2704,7 +2752,7 @@
 /* ============================================================
    12. Redesigned Right Tab «Поиск» (Clean surface, NO snow!)
    ============================================================ */
-.workspace[data-center-view='graph'] .search-panel-form {
+.workspace .search-panel-form {
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -2714,13 +2762,13 @@
   flex: none;
 }
 
-.workspace[data-center-view='graph'] .search-input-box {
+.workspace .search-input-box {
   position: relative;
   display: flex;
   align-items: center;
 }
 
-.workspace[data-center-view='graph'] .search-input-icon {
+.workspace .search-input-icon {
   position: absolute;
   inset-inline-start: 9px;
   inline-size: 14px;
@@ -2729,7 +2777,7 @@
   pointer-events: none;
 }
 
-.workspace[data-center-view='graph'] .search-input-box input {
+.workspace .search-input-box input {
   inline-size: 100%;
   min-height: 32px;
   height: 32px;
@@ -2744,20 +2792,20 @@
   transition: border-color 120ms var(--g-ease);
 }
 
-.workspace[data-center-view='graph'] .search-input-box input::placeholder {
+.workspace .search-input-box input::placeholder {
   color: var(--text-muted);
 }
 
-.workspace[data-center-view='graph'] .search-input-box input:hover {
+.workspace .search-input-box input:hover {
   border-color: var(--border-strong);
 }
 
-.workspace[data-center-view='graph'] .search-input-box input:focus-visible {
+.workspace .search-input-box input:focus-visible {
   outline: none;
   border-color: var(--focus-ring);
 }
 
-.workspace[data-center-view='graph'] .search-clear-btn {
+.workspace .search-clear-btn {
   position: absolute;
   inset-inline-end: 5px;
   display: inline-flex;
@@ -2773,29 +2821,29 @@
   cursor: pointer;
 }
 
-.workspace[data-center-view='graph'] .search-clear-btn:hover {
+.workspace .search-clear-btn:hover {
   background: var(--surface-hover);
   color: var(--icon-active);
 }
 
-.workspace[data-center-view='graph'] .search-clear-btn svg.icon {
+.workspace .search-clear-btn svg.icon {
   inline-size: 12px;
   block-size: 12px;
 }
 
-.workspace[data-center-view='graph'] .search-controls-row {
+.workspace .search-controls-row {
   display: flex;
   align-items: center;
   gap: 6px;
   min-inline-size: 0;
 }
 
-.workspace[data-center-view='graph'] .search-mode-select {
+.workspace .search-mode-select {
   flex: 1 1 auto;
   min-inline-size: 0;
 }
 
-.workspace[data-center-view='graph'] .search-submit-btn {
+.workspace .search-submit-btn {
   height: 30px;
   min-height: 30px;
   padding: 0 12px;
@@ -2809,46 +2857,46 @@
   flex: none;
 }
 
-.workspace[data-center-view='graph'] .search-submit-btn:hover:not(:disabled) {
+.workspace .search-submit-btn:hover:not(:disabled) {
   background: var(--surface-selected-hover);
   border-color: var(--border-strong);
 }
 
-.workspace[data-center-view='graph'] .search-submit-btn:disabled {
+.workspace .search-submit-btn:disabled {
   opacity: 0.45;
   cursor: default;
 }
 
-.workspace[data-center-view='graph'] .search-body {
+.workspace .search-body {
   padding: 12px;
 }
 
-.workspace[data-center-view='graph'] .search-empty {
+.workspace .search-empty {
   padding: 18px 2px 6px;
 }
 
-.workspace[data-center-view='graph'] .search-empty-title {
+.workspace .search-empty-title {
   margin: 0;
   font-size: 13.5px;
   font-weight: 500;
   color: var(--text-primary);
 }
 
-.workspace[data-center-view='graph'] .search-empty-hint {
+.workspace .search-empty-hint {
   margin: 4px 0 0;
   font-size: 12.5px;
   line-height: 1.45;
   color: var(--text-muted);
 }
 
-.workspace[data-center-view='graph'] .search-quiet-status,
-.workspace[data-center-view='graph'] .search-count-status {
+.workspace .search-quiet-status,
+.workspace .search-count-status {
   margin: 0 0 8px;
   font-size: 12px;
   color: var(--text-muted);
 }
 
-.workspace[data-center-view='graph'] .search-fallback-banner {
+.workspace .search-fallback-banner {
   margin: 0 0 8px;
   padding: 7px 10px;
   border: 1px solid var(--border-default);
@@ -2859,7 +2907,7 @@
   line-height: 1.4;
 }
 
-.workspace[data-center-view='graph'] .search-results-list {
+.workspace .search-results-list {
   list-style: none;
   margin: 0;
   padding: 0;
@@ -2868,14 +2916,14 @@
   gap: 8px;
 }
 
-.workspace[data-center-view='graph'] .search-result-card {
+.workspace .search-result-card {
   border: 1px solid var(--border-subtle);
   border-radius: 7px;
   background: var(--surface-input);
   overflow: hidden;
 }
 
-.workspace[data-center-view='graph'] .search-result-head {
+.workspace .search-result-head {
   display: flex;
   align-items: center;
   gap: 4px;
@@ -2884,7 +2932,7 @@
   background: var(--surface-toolbar);
 }
 
-.workspace[data-center-view='graph'] .search-result-link {
+.workspace .search-result-link {
   display: flex;
   align-items: center;
   gap: 7px;
@@ -2894,14 +2942,14 @@
   text-decoration: none;
 }
 
-.workspace[data-center-view='graph'] .search-result-icon {
+.workspace .search-result-icon {
   inline-size: 13px;
   block-size: 13px;
   color: var(--icon-default);
   flex: none;
 }
 
-.workspace[data-center-view='graph'] .search-result-meta {
+.workspace .search-result-meta {
   display: flex;
   align-items: baseline;
   gap: 6px;
@@ -2909,7 +2957,7 @@
   min-inline-size: 0;
 }
 
-.workspace[data-center-view='graph'] .search-result-file {
+.workspace .search-result-file {
   font-family: var(--mono);
   font-size: 12px;
   font-weight: 500;
@@ -2917,7 +2965,7 @@
   white-space: nowrap;
 }
 
-.workspace[data-center-view='graph'] .search-result-folder {
+.workspace .search-result-folder {
   font-size: 11px;
   color: var(--text-muted);
   overflow: hidden;
@@ -2925,7 +2973,7 @@
   white-space: nowrap;
 }
 
-.workspace[data-center-view='graph'] .search-result-lines {
+.workspace .search-result-lines {
   font-family: var(--mono);
   font-size: 11px;
   color: var(--text-muted);
@@ -2934,7 +2982,7 @@
   flex: none;
 }
 
-.workspace[data-center-view='graph'] .search-result-gh {
+.workspace .search-result-gh {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -2945,17 +2993,17 @@
   flex: none;
 }
 
-.workspace[data-center-view='graph'] .search-result-gh:hover {
+.workspace .search-result-gh:hover {
   background: var(--surface-hover);
   color: var(--text-primary);
 }
 
-.workspace[data-center-view='graph'] .search-result-gh svg.icon {
+.workspace .search-result-gh svg.icon {
   inline-size: 12.5px;
   block-size: 12.5px;
 }
 
-.workspace[data-center-view='graph'] .search-result-card .search-preview {
+.workspace .search-result-card .search-preview {
   margin: 0;
   padding: 8px 10px;
   border: 0;
@@ -2967,8 +3015,864 @@
   overflow-x: auto;
 }
 
+/* ============================================================
+   13. Unified Styles for All Remaining Views:
+       Start Screen, Repo Switcher, Overview, Route, Code, Flow
+   ============================================================ */
+
+/* Empty start screen overrides full-height locked grid */
+.workspace.workspace-empty {
+  display: block;
+  height: auto;
+  min-height: 100dvh;
+  max-height: none;
+  overflow-y: auto;
+  background: var(--surface-workspace);
+}
+
+.workspace.workspace-empty .repository-panel.start-screen {
+  border-block-end: 0;
+  background: var(--surface-workspace);
+}
+
+.workspace .start-titlebar {
+  border-block-end: 1px solid var(--border-default);
+}
+
+.workspace .start-title-label {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+.workspace .start-intro h1 {
+  color: var(--text-primary);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+.workspace .start-intro p {
+  color: var(--text-secondary);
+}
+
+.workspace .start-steps li {
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  background: var(--surface-sidebar);
+}
+
+.workspace .start-steps strong {
+  color: var(--text-primary);
+  font-weight: 500;
+}
+
+.workspace .start-steps span {
+  color: var(--text-secondary);
+}
+
+/* Repository switcher & import forms */
+.workspace .repository-switch .import-panel {
+  padding: 14px;
+  color: var(--text-primary);
+}
+
+.workspace .import-form label {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+.workspace .import-form input[type='url'],
+.workspace .sha-fallback input {
+  min-height: 30px;
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--g-radius-sm);
+  background: var(--surface-input);
+  color: var(--text-primary);
+  font-family: var(--g-font-ui);
+  font-size: 13px;
+}
+
+.workspace .import-form input[type='url']:hover {
+  border-color: var(--border-strong);
+}
+
+.workspace .import-form input[type='url']:focus-visible {
+  outline: none;
+  border-color: var(--focus-ring);
+}
+
+.workspace .hint {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.workspace .hint code {
+  color: var(--text-secondary);
+  background: var(--inline-code-bg);
+  padding: 1px 4px;
+  border-radius: 4px;
+}
+
+.workspace .snapshot-catalog h2 {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+.workspace :is(.history-row, .snapshot-row) {
+  border-block-start: 1px solid var(--border-subtle);
+}
+
+.workspace .snapshot-open {
+  color: var(--text-primary);
+  font-size: 13px;
+}
+
+.workspace .snapshot-open code,
+.workspace .history-when,
+.workspace .history-state {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.workspace .example-repository {
+  border: 1px solid var(--border-default);
+  border-radius: var(--g-radius-sm);
+  background: var(--surface-input);
+  color: var(--text-secondary);
+  font-size: 12.5px;
+}
+
+.workspace .example-repository:hover {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+
+/* Primary neutral buttons (zero green anywhere) */
+.workspace :is(.import-button, .overview-primary) {
+  min-height: 30px;
+  height: 30px;
+  padding: 0 12px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--g-radius-sm);
+  background: var(--surface-selected);
+  color: var(--text-primary);
+  font-family: var(--g-font-ui);
+  font-size: 12.5px;
+  font-weight: 500;
+  box-shadow: none;
+}
+
+.workspace :is(.import-button, .overview-primary):hover:not(:disabled, [aria-disabled='true']) {
+  background: var(--surface-selected-hover);
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+}
+
+/* ---- «Код» (FileView — zero seam directly under active «Код» tab) ---- */
+.workspace .center-code {
+  background: var(--surface-workspace);
+}
+
+.workspace .file-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: var(--g-subbar-h);
+  height: var(--g-subbar-h);
+  padding: 0 var(--g-space-3);
+  border-block-end: 1px solid var(--border-subtle);
+  background: var(--surface-workspace);
+}
+
+.workspace .file-location {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--text-secondary);
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.workspace .file-location h2 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workspace .file-location code {
+  font-family: var(--mono);
+  font-size: 12.5px;
+  color: var(--text-primary);
+}
+
+.workspace .file-heading .command {
+  min-height: 26px;
+  height: 26px;
+  padding: 0 8px;
+  gap: 5px;
+  border: 1px solid transparent;
+  border-radius: var(--g-radius-sm);
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 400;
+  box-shadow: none;
+}
+
+.workspace .file-heading .command:hover {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+
+.workspace .file-heading .file-range-badge {
+  border-color: var(--cite-line-border);
+  background: var(--cite-badge-bg);
+  color: var(--cite-badge-ink);
+  font-weight: 500;
+}
+
+.workspace .file-range-dot {
+  background: var(--cite-rail);
+}
+
+.workspace .markdown-modes {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+  background: var(--surface-input);
+}
+
+.workspace .markdown-modes .command {
+  height: 22px;
+  min-height: 22px;
+  padding: 0 8px;
+  border-radius: 4px;
+}
+
+.workspace .markdown-modes .command[aria-pressed='true'] {
+  background: var(--surface-selected);
+  color: var(--text-primary);
+  font-weight: 500;
+}
+
+.workspace .source-scroll {
+  background: var(--surface-workspace);
+}
+
+.workspace .source-gutter,
+.workspace .source-code {
+  font: 13px / var(--code-leading, 22px) var(--mono);
+  tab-size: 4;
+}
+
+.workspace .source-gutter {
+  min-width: 3.5rem;
+  padding-inline: 12px;
+  color: var(--gutter-ink);
+  background: var(--surface-workspace);
+  border-inline-end: 1px solid var(--border-subtle);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.workspace .source-code {
+  color: var(--text-primary);
+}
+
+.workspace .source-code > code {
+  display: block;
+  line-height: var(--code-leading, 22px);
+}
+
+.workspace .source-range {
+  background: var(--cite-line-bg);
+  border-block: 1px solid var(--cite-line-border);
+  border-inline-start: 2px solid var(--cite-rail);
+}
+
+.workspace .source-gutter-active {
+  color: var(--cite-gutter-ink);
+  background: var(--cite-gutter-bg);
+  font-weight: 500;
+}
+
+.workspace .question-entry {
+  border-radius: 0;
+  box-shadow: none;
+  color: var(--text-primary);
+}
+
+.workspace .question-entry + .question-entry {
+  margin-block-start: 16px;
+  padding-block-start: 16px;
+  border-block-start: 1px solid var(--border-subtle);
+}
+
+.workspace .question-entry .question-source {
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+  background: var(--surface-input);
+}
+
+.workspace .question-entry .question-source:hover:not([data-active='true']) {
+  background: var(--surface-hover);
+  border-color: var(--border-default);
+}
+
+.workspace .question-entry .question-source[data-active='true'] {
+  background: var(--cite-active-bg);
+  border-color: var(--cite-line-border);
+}
+
+.workspace .source-empty {
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+/* ---- «Обзор» (Overview — seamless Zed surface & quiet cards) ---- */
+.workspace .overview-view {
+  background: var(--surface-workspace);
+  color: var(--text-primary);
+  overflow-y: auto;
+}
+
+.workspace .overview-page {
+  max-inline-size: 46rem;
+  padding: 28px 32px 40px;
+  gap: 24px;
+}
+
+.workspace .overview-head h2 {
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: var(--text-primary);
+}
+
+.workspace .overview-head h2 span {
+  color: var(--text-secondary);
+  font-weight: 400;
+}
+
+.workspace .overview-lead {
+  color: var(--text-secondary);
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+
+.workspace .overview-eyebrow {
+  font-size: 11.5px;
+  font-weight: 500;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.workspace .overview-start {
+  padding: 16px 18px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 9px;
+  background: var(--surface-sidebar);
+  box-shadow: none;
+}
+
+.workspace .overview-start-title {
+  color: var(--text-primary);
+  font-size: 15px;
+  font-weight: 500;
+}
+
+.workspace .overview-start-title code {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--inline-code-bg);
+  font-family: var(--mono);
+  font-size: 13.5px;
+}
+
+.workspace .overview-start-text {
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.workspace .overview-actions .command:not(.overview-primary) {
+  min-height: 30px;
+  height: 30px;
+  padding: 0 11px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--g-radius-sm);
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  font-weight: 400;
+  box-shadow: none;
+}
+
+.workspace .overview-actions .command:not(.overview-primary):hover {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+
+.workspace .overview-main ul {
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  background: var(--surface-sidebar);
+  overflow: hidden;
+  gap: 0;
+}
+
+.workspace .overview-main li + li {
+  border-block-start: 1px solid var(--border-subtle);
+}
+
+.workspace .overview-file {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--text-primary);
+  box-shadow: none;
+  font-size: 13px;
+}
+
+.workspace .overview-file:hover {
+  background: var(--surface-hover);
+}
+
+.workspace .overview-file code {
+  font-family: var(--mono);
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--text-primary);
+}
+
+.workspace .overview-role {
+  background: transparent !important;
+  color: var(--text-secondary) !important;
+  font-size: 12px;
+  padding: 0;
+}
+
+.workspace .overview-used {
+  color: var(--text-muted);
+  font-size: 12px;
+  margin-inline-start: auto;
+}
+
+.workspace .overview-ask > span {
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
+
+.workspace .overview-chip {
+  min-height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--border-default);
+  border-radius: 6px;
+  background: var(--surface-sidebar);
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  font-weight: 400;
+  box-shadow: none;
+}
+
+.workspace .overview-chip:hover {
+  background: var(--surface-hover);
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+}
+
+/* ---- «Маршрут» (ProjectRoute) ---- */
+.workspace .center-route {
+  background: var(--surface-workspace);
+  color: var(--text-primary);
+}
+
+.workspace .route-wait {
+  background: var(--surface-workspace);
+  color: var(--text-secondary);
+}
+
+.workspace .route-wait h2 {
+  color: var(--text-primary);
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.workspace .route-head {
+  padding: 10px 16px;
+  background: var(--surface-workspace);
+  border-block-end: 1px solid var(--border-subtle);
+}
+
+.workspace .route-head h2 {
+  color: var(--text-primary);
+  font-size: 15px;
+  font-weight: 500;
+}
+
+.workspace .route-head .graph-ai-badge {
+  border: 1px solid var(--border-default);
+  border-radius: 4px;
+  background: var(--surface-sidebar);
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 400;
+  padding: 2px 6px;
+}
+
+.workspace .route-muted {
+  color: var(--text-muted);
+  font-size: 12.5px;
+}
+
+.workspace .route-map {
+  padding: 10px 16px;
+  background: var(--surface-sidebar);
+  border-block-end: 1px solid var(--border-subtle);
+}
+
+.workspace .route-around {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.workspace .route-chip {
+  padding: 2px 7px;
+  border: 1px solid var(--border-default);
+  border-radius: 4px;
+  background: var(--surface-input);
+  color: var(--text-secondary);
+  font-family: var(--mono);
+  font-size: 11.5px;
+}
+
+.workspace .route-chip:hover {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+
+.workspace .route-node {
+  border: 1px solid var(--border-default);
+  border-radius: 7px;
+  background: var(--node-surface);
+  color: var(--text-secondary);
+  box-shadow: none;
+}
+
+.workspace .route-node:hover {
+  background: var(--node-hover);
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+}
+
+.workspace .route-node.is-current {
+  background: var(--node-selected);
+  border-color: var(--accent);
+  color: var(--text-primary);
+}
+
+.workspace .route-node.is-visited {
+  border-color: var(--border-default);
+  color: var(--text-primary);
+}
+
+.workspace .route-list {
+  background: var(--surface-sidebar);
+  border-inline-end: 1px solid var(--border-subtle);
+}
+
+.workspace .route-progress {
+  background: var(--border-subtle);
+}
+
+.workspace .route-progress i {
+  background: var(--accent);
+}
+
+.workspace .route-phase {
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.workspace .route-item {
+  border-radius: 5px;
+  color: var(--text-secondary);
+  font-size: 12.5px;
+}
+
+.workspace .route-item:hover {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+
+.workspace .route-item[aria-current='step'] {
+  background: var(--surface-selected);
+  color: var(--text-primary);
+  font-weight: 500;
+}
+
+.workspace .route-mark {
+  background: var(--surface-input);
+  border: 1px solid var(--border-default);
+  color: var(--text-muted);
+}
+
+.workspace .route-item[aria-current='step'] .route-mark {
+  background: var(--surface-workspace);
+  border-color: var(--accent);
+  color: var(--text-primary);
+}
+
+.workspace .route-item.is-done .route-mark {
+  background: var(--surface-selected);
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+}
+
+.workspace .route-stage {
+  background: var(--surface-workspace);
+}
+
+.workspace .route-where {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.workspace .route-where code,
+.workspace .route-name {
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: var(--inline-code-bg);
+  color: var(--text-primary);
+  font-family: var(--mono);
+}
+
+.workspace .route-look {
+  padding: 10px 12px;
+  border: 1px solid var(--border-subtle);
+  border-inline-start: 2px solid var(--accent);
+  border-radius: 6px;
+  background: var(--surface-sidebar);
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.workspace .route-code,
+.workspace .flow-code .code-block {
+  border: 1px solid var(--border-default);
+  border-radius: 8px;
+  background: var(--surface-input);
+  color: var(--text-primary);
+}
+
+.workspace .code-ln {
+  color: var(--gutter-ink);
+}
+
+.workspace .code-row.is-hit {
+  background: var(--cite-line-bg);
+  box-shadow: inset 2px 0 0 var(--cite-rail);
+}
+
+.workspace .route-gap {
+  color: var(--text-muted);
+  background: var(--surface-sidebar);
+  border-block: 1px solid var(--border-subtle);
+}
+
+.workspace .route-gap:hover {
+  color: var(--text-primary);
+  background: var(--surface-hover);
+}
+
+.workspace .route-quiz {
+  padding: 14px 16px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  background: var(--surface-sidebar);
+}
+
+.workspace .route-nav {
+  background: var(--surface-sidebar);
+  border-block-start: 1px solid var(--border-subtle);
+}
+
+.workspace .route-action {
+  min-height: 28px;
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--g-radius-sm);
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  font-weight: 400;
+  box-shadow: none;
+}
+
+.workspace .route-action:hover:not(:disabled, [aria-disabled='true']) {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+
+.workspace .route-action.route-next {
+  background: var(--surface-selected);
+  color: var(--text-primary);
+  font-weight: 500;
+}
+
+.workspace .route-action.route-next:hover {
+  background: var(--surface-selected-hover);
+}
+
+.workspace .route-busy {
+  background: var(--border-subtle);
+}
+
+.workspace .route-busy::after {
+  background: var(--accent);
+}
+
+/* ---- «Ход выполнения» (ExecutionFlow) ---- */
+.workspace .flow-view {
+  background: var(--surface-workspace);
+  color: var(--text-primary);
+}
+
+.workspace .flow-head {
+  padding: 16px 24px 14px;
+  border-block-end: 1px solid var(--border-subtle);
+  background: var(--surface-workspace);
+}
+
+.workspace .flow-head h2 {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.workspace .flow-lead {
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.workspace .flow-entry-pick {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  color: var(--text-secondary);
+  min-inline-size: 0;
+}
+
+.workspace .flow-entry-pick .ui-select {
+  min-inline-size: 180px;
+}
+
+.workspace .flow-empty {
+  padding: 20px 22px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 9px;
+  background: var(--surface-sidebar);
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 1.55;
+  box-shadow: none;
+}
+
+.workspace .flow-empty strong {
+  color: var(--text-primary);
+  font-weight: 500;
+}
+
+.workspace .flow-empty code {
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: var(--inline-code-bg);
+  color: var(--text-primary);
+  font-family: var(--mono);
+  font-size: 12px;
+}
+
+.workspace .flow-card {
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  background: var(--surface-sidebar);
+  box-shadow: none;
+}
+
+.workspace .flow-open:hover {
+  background: var(--surface-hover);
+}
+
+.workspace .flow-number {
+  background: var(--surface-selected);
+  color: var(--text-secondary);
+  border: 1px solid var(--border-default);
+}
+
+.workspace .flow-name {
+  color: var(--text-primary);
+  font-family: var(--mono);
+}
+
+.workspace .flow-kind,
+.workspace .flow-where,
+.workspace .flow-chevron,
+.workspace .flow-doc,
+.workspace .flow-note {
+  color: var(--text-secondary);
+}
+
+.workspace .flow-code {
+  border-block-start: 1px solid var(--border-subtle);
+  background: var(--surface-workspace);
+}
+
+.workspace .flow-goto {
+  border: 1px solid var(--border-default);
+  border-radius: 4px;
+  background: var(--surface-selected);
+  color: var(--text-primary);
+  font-size: 11.5px;
+}
+
+.workspace .flow-goto:hover {
+  background: var(--surface-selected-hover);
+}
+
+.workspace .graph-link {
+  color: var(--accent);
+}
+
+.workspace .graph-link:hover {
+  text-decoration: underline;
+}
+
+/* Global status / error consistency */
+.workspace .error {
+  color: var(--status-warn);
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .workspace[data-center-view='graph'] :is(.command, .tree-row, .copy-sha, .theme-toggle, .composer-picker, .popover-item, .questions-suggestion, .switch-chevron, .popover-setup-chevron, .ui-tooltip, .ui-menu, .ui-menu-item, .ui-select-chevron, .map-section-chevron, .map-row-gh) {
+  .workspace :is(.command, .tree-row, .copy-sha, .theme-toggle, .composer-picker, .popover-item, .questions-suggestion, .switch-chevron, .popover-setup-chevron, .ui-tooltip, .ui-menu, .ui-menu-item, .ui-select-chevron, .map-section-chevron, .map-row-gh) {
     transition: none;
     animation: none;
   }

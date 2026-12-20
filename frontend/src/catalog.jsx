@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react';
 import { requestJson, withQuery } from './api.js';
 import { Icon } from './icons.jsx';
 import { ThemeToggle } from './theme.jsx';
-import { ModelSwitch } from './model-switch.jsx';
 import { Tooltip } from './ui.jsx';
 import { clearHistory, forgetRepository } from './history.js';
 
@@ -201,10 +200,13 @@ export function Header({ view, openSnapshot, onCatalog, panelOpen, openPanel, pa
   const focusDisclosure = () => { if (disclosure.current) disclosure.current.open = true; };
   const catalog = <Catalog {...{ view, openSnapshot, onCatalog, focusDisclosure, pending, setPending, recent, setRecent }} start={!snapshot} />;
   if (!snapshot) return <section className="repository-panel empty start-screen" aria-labelledby="empty-title">
-    <header className="panel-heading">
-      <span className="brand">CodeMap</span>
-      <ModelSwitch url={view.urls?.llm} />
-      <ThemeToggle />
+    <header className="panel-heading graph-titlebar start-titlebar">
+      <div className="titlebar-left">
+        <span className="start-title-label">Открыть репозиторий</span>
+      </div>
+      <div className="titlebar-right">
+        <ThemeToggle graphDemo graphTheme={graphTheme} onGraphTheme={onGraphTheme} />
+      </div>
     </header>
     <div className="start-intro">
       <h1 id="empty-title">Разберитесь в незнакомом Python-репозитории</h1>

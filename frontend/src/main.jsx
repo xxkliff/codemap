@@ -4,11 +4,11 @@ import { requestJson, withQuery } from './api.js';
 import { Header } from './catalog.jsx';
 import { shortUnavailableReason } from './llm.js';
 import { AssistantPanel } from './panel.jsx';
+import { AppShell, StatusBar } from './shell.jsx';
 import { Workbench } from './workbench.jsx';
 import { loadHistory, rememberRepository } from './history.js';
 import { ASK_EVENT } from './ask.js';
 import { REVEAL_EVENT } from '../../codemap/static/inspector-place.mjs';
-import { plural } from '../../codemap/static/dependency-layers.mjs';
 import { mountSplitter } from '../../codemap/static/splitter.mjs';
 
 const narrowViewport = matchMedia('(max-width: 60rem)');
@@ -271,56 +271,52 @@ function App({ initial }) {
     sourceReturn.current = null;
   }
 
-  const graphDemo = Boolean(snapshot) && center === 'graph';
+  const graphDemo = Boolean(snapshot);
   const activeProvider = llmStatus?.providers.find((item) => item.id === llmStatus.active);
   const connText = !activeProvider
     ? 'Подключение…'
     : activeProvider.ready
       ? `${activeProvider.id === 'cloud' ? 'Облако' : 'Локально'} · ${activeProvider.model}`
       : shortUnavailableReason(activeProvider);
-  return <main className={`workspace${snapshot ? '' : ' workspace-empty'}`} data-mobile-view={mobileView} data-center-view={center}
-    data-graph-theme={graphDemo ? graphTheme : undefined}
-    data-tree-collapsed={graphDemo && !treeOpen ? 'true' : undefined}>
+  const activePath = center === 'graph' && graphSelectedPath ? graphSelectedPath : (view.selected?.path || graphSelectedPath);
+  const header = (
     <Header {...{ view, openSnapshot, panelOpen, openPanel, panelTrigger, disclosure, graphDemo, treeOpen, graphTheme }}
       onGraphTheme={setGraphTheme}
       onToggleTree={toggleTree} onTogglePanel={togglePanel}
       pending={pendingImport} recent={recent} setRecent={setRecent}
       setPending={setPendingImport} onCatalog={(data) => setView((current) => ({ ...current, catalog: data.catalog }))} />
-    {snapshot && <>
-      <Workbench key={`workbench:${snapshotKey}`} {...{ view, snapshot, center, selectCenter, openFile, showTree, source, error, graphDemo, treeOpen, graphSelectedPath }}
-        onGraphStats={setGraphStats} onSelectGraphPath={setGraphSelectedPath} onGraphRoles={setGraphRoles} />
-      <AssistantPanel key={`panel:${snapshotKey}`} {...{ snapshot, activeTab, setActiveTab, panel, resize, narrow, graphDemo, llm }} urls={view.urls}
-        selected={view.selected} open={panelOpen} close={closePanel} openSource={openFile} roles={graphRoles} />
-      {graphDemo && <footer className="workspace-statusbar" aria-label="Строка состояния">
-        <div className="statusbar-left">
-          <span className="statusbar-item">
-            {graphStats
-              ? `${graphStats.nodes} ${plural(graphStats.nodes, 'модуль', 'модуля', 'модулей')} · ${graphStats.edges} ${plural(graphStats.edges, 'связь', 'связи', 'связей')}`
-              : `${view.snapshot.paths.length} ${plural(view.snapshot.paths.length, 'файл', 'файла', 'файлов')}`}
-          </span>
-          {graphStats && <>
-            <span className="statusbar-sep" aria-hidden="true">·</span>
-            <span className="statusbar-item statusbar-files">
-              {`${view.snapshot.paths.length} ${plural(view.snapshot.paths.length, 'файл', 'файла', 'файлов')} всего`}
-            </span>
-          </>}
-          {(graphSelectedPath || view.selected?.path) && <>
-            <span className="statusbar-sep statusbar-file-sep" aria-hidden="true">·</span>
-            <code className="statusbar-file" title={graphSelectedPath || view.selected.path}>{graphSelectedPath || view.selected.path}</code>
-          </>}
-        </div>
-        <div className="statusbar-right">
-          {view.urls?.llm && (
-            <span className="statusbar-conn" data-ready={activeProvider ? String(activeProvider.ready) : undefined}
-              title={activeProvider ? `${activeProvider.title}: ${activeProvider.detail}` : 'Проверяем доступность модели'}>
-              <i className="model-dot" data-ready={activeProvider ? String(activeProvider.ready) : undefined} aria-hidden="true" />
-              <span>{connText}</span>
-            </span>
-          )}
-        </div>
-      </footer>}
-    </>}
-  </main>;
+  );
+  const statusbar = snapshot ? (
+    <StatusBar
+      graphStats={graphStats}
+      totalFiles={view.snapshot.paths.length}
+      activePath={activePath}
+      llmUrl={view.urls?.llm}
+      activeProvider={activeProvider}
+      connText={connText}
+    />
+  ) : null;
+
+  return (
+    <AppShell
+      snapshot={snapshot}
+      mobileView={mobileView}
+      center={center}
+      graphTheme={graphTheme}
+      treeOpen={treeOpen}
+      header={header}
+      statusbar={statusbar}
+    >
+      {snapshot && (
+        <>
+          <Workbench key={`workbench:${snapshotKey}`} {...{ view, snapshot, center, selectCenter, openFile, showTree, source, error, graphDemo, treeOpen, graphSelectedPath }}
+            onGraphStats={setGraphStats} onSelectGraphPath={setGraphSelectedPath} onGraphRoles={setGraphRoles} />
+          <AssistantPanel key={`panel:${snapshotKey}`} {...{ snapshot, activeTab, setActiveTab, panel, resize, narrow, graphDemo, llm }} urls={view.urls}
+            selected={view.selected} open={panelOpen} close={closePanel} openSource={openFile} roles={graphRoles} />
+        </>
+      )}
+    </AppShell>
+  );
 }
 
 const boot = JSON.parse(document.getElementById('workspace-data').textContent);
