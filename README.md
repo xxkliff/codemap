@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  <a href="#о-проекте">О проекте</a> · <a href="#возможности">Возможности</a> · <a href="#как-это-выглядит">Как это выглядит</a> · <a href="#запуск">Запуск</a> · <a href="https://github.com/h44i/codemaptest/releases/latest">Скачать</a>
+  <a href="#о-проекте">О проекте</a> · <a href="#возможности">Возможности</a> · <a href="#как-это-выглядит">Как это выглядит</a> · <a href="#запуск">Запуск</a> · <a href="https://github.com/xxkliff/codemap/releases/latest">Скачать</a>
 </p>
 
 <p align="center">
@@ -54,7 +54,7 @@ CodeMap помогает разобраться в незнакомом Python-�
 
 ### Портативная версия (Windows, Linux, macOS)
 
-Скачайте архив своей системы из [последнего релиза](https://github.com/h44i/codemaptest/releases/latest). GitHub не всегда выделяет машину для сборки под macOS: если такого архива в релизе нет, запускайте из исходников.
+Скачайте архив своей системы из [последнего релиза](https://github.com/xxkliff/codemap/releases/latest). GitHub не всегда выделяет машину для сборки под macOS: если такого архива в релизе нет, запускайте из исходников.
 
 | Система | Архив | Запуск |
 |---|---|---|
@@ -88,8 +88,8 @@ python run_codemap.py
 Установите Git и запустите Docker Desktop или Docker Engine с [плагином Docker Compose](https://docs.docker.com/compose/install/).
 
 ```bash
-git clone https://github.com/h44i/codemaptest.git
-cd codemaptest
+git clone https://github.com/xxkliff/codemap.git
+cd codemap
 docker compose up --build --wait -d
 docker compose exec ollama ollama pull qwen3:4b
 docker compose exec ollama ollama pull qwen3-embedding:0.6b
@@ -107,8 +107,8 @@ Compose запускает CodeMap и Ollama. Две команды `pull` за�
 **macOS**
 
 ```bash
-git clone https://github.com/h44i/codemaptest.git
-cd codemaptest
+git clone https://github.com/xxkliff/codemap.git
+cd codemap
 python3.12 -m venv .venv
 source .venv/bin/activate
 python -m pip install -r requirements.txt
@@ -120,8 +120,8 @@ CODEMAP_OLLAMA_MODEL=qwen3:4b CODEMAP_EMBEDDING_MODEL=qwen3-embedding:0.6b pytho
 **Windows (PowerShell)**
 
 ```powershell
-git clone https://github.com/h44i/codemaptest.git
-cd codemaptest
+git clone https://github.com/xxkliff/codemap.git
+cd codemap
 py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 ollama pull qwen3:4b
