@@ -524,6 +524,25 @@ def hydrate_trace(request: Request, snapshot: SnapshotIdentity, raw_trace: str |
     return trace
 
 
+EXPLICIT_CODE_REF = re.compile(r"([A-Za-z0-9_./-]+\.[A-Za-z0-9]{1,8}):(\d+)(?:[–-](\d+))?")
+
+
+def referenced_chunks(database: Path, question: QuestionRequest) -> list[storage.SearchChunk]:
+    """Если в вопросе указана ссылка вида path:15–28, подтягиваем точные чанки из индекса без копирования кода в промпт."""
+    matches = EXPLICIT_CODE_REF.findall(question.question)
+    if not matches:
+        return []
+    known = set(storage.snapshot_paths(database, question.repository, question.sha))
+    focused: list[storage.SearchChunk] = []
+    for path, raw_start, raw_end in matches[:3]:
+        if path not in known:
+            continue
+        start = int(raw_start)
+        end = int(raw_end) if raw_end else start
+        focused.extend(storage.chunks_for_range(database, question.repository, question.sha, path, start, end))
+    return list(dict.fromkeys(focused))
+
+
 def question_steps(
     request: Request, question: QuestionRequest, database: Path, *, state: dict | None = None,
 ) -> Iterator[tuple[str, object] | QuestionResponse]:
@@ -555,7 +574,8 @@ def question_steps(
             database, question.repository, question.sha, search_text(question.question, dialogue),
             mode=question.retrieval_mode,
         )
-        chunks = retrieval.hits
+        focused = referenced_chunks(database, question)
+        chunks = list(dict.fromkeys([*focused, *retrieval.hits]))[:storage.SEARCH_LIMIT]
         planning = qa.planning_enabled()
         search_elapsed = int((time.monotonic() - search_started) * 1000)
         search_details = []
@@ -578,7 +598,9 @@ def question_steps(
             plan_started = time.monotonic()
             yield record(TraceStep(id="planning", label="Уточняю поиск по файлам", status="running"))
             planned = planned_chunks(database, question, chunks, dialogue)
-            off_topic, chunks = planned is None, planned or []
+            off_topic = planned is None
+            limit = DETAILED_CHUNK_LIMIT if detailed else PLANNED_CHUNK_LIMIT
+            chunks = [] if off_topic else list(dict.fromkeys([*focused, *(planned or [])]))[:limit]
             plan_elapsed = int((time.monotonic() - plan_started) * 1000)
             if off_topic:
                 yield record(TraceStep(

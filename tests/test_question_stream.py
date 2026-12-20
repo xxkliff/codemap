@@ -129,6 +129,34 @@ class QuestionStreamTest(unittest.TestCase):
         gen_step = next(step for step in err["trace"]["steps"] if step["id"] == "generating")
         self.assertEqual(gen_step["status"], "error")
 
+    def test_explicit_path_line_reference_loads_exact_chunk_from_index(self) -> None:
+        chunks = storage.all_search_chunks(self.db, self.repo, self.sha)
+        fake_answer = qa.ModelAnswer(
+            answer="`URLSafeSerializer` возвращает строковое представление.",
+            citations=[qa.ModelCitation(chunk_id=chunks[0].id, start_line=1, end_line=3)],
+            off_topic=False,
+        )
+        with (
+            patch.object(qa, "planning_enabled", return_value=False),
+            patch.object(qa, "detailed_answers", return_value=False),
+            patch.object(qa, "ask_ollama", return_value=fake_answer) as ask_mock,
+            patch.object(
+                search,
+                "retrieve",
+                return_value=search.Retrieval(hits=[], mode_used="text", fallback=True),
+            ),
+        ):
+            events = parse_sse(list(codemap_app.question_stream(
+                DummyRequest(),
+                self._payload("Объясни `URLSafeSerializer` (`src/itsdangerous/url_safe.py:1–3`)"),
+                self.db,
+            )))
+
+        ask_mock.assert_called_once()
+        done = next(data for kind, data in events if kind == "done")
+        self.assertEqual(done["status"], "ok")
+        self.assertEqual(done["sources"][0]["path"], "src/itsdangerous/url_safe.py")
+
 
 if __name__ == "__main__":
     unittest.main()

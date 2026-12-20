@@ -1,5 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { followLink, requestJson, tabArrow, withQuery } from './api.js';
+import { askAssistant } from './ask.js';
+import { buildAskPrompt, CodeContextMenu, selectionLineRange } from './code-context-menu.jsx';
 import { Fragments, Icon, InspectorIcon } from './icons.jsx';
 import { isMarkdown, markdownAnchor, MarkdownPreview } from './markdown.jsx';
 import { mountSplitter } from '../../codemap/static/splitter.mjs';
@@ -44,9 +46,15 @@ function Folder({ name, active, expanded, children }) {
 
 function FileView({ active, selected, paths, snapshot, index, openFile, showTree, source }) {
   const [format, setFormat] = useState(null);
+  const [ctxMenu, setCtxMenu] = useState(null);
+  const codeRef = useRef(null);
   const [start, end] = selected?.range ?? [];
   const markdown = selected && isMarkdown(selected.path);
   const preview = markdown && (format?.file === selected ? format.preview : !start);
+  const sourceText = useMemo(
+    () => (selected?.fragments ?? []).map(([, part]) => part).join(''),
+    [selected],
+  );
   const { files, directories } = useMemo(() => {
     const directories = new Set();
     for (const path of paths) {
@@ -66,6 +74,39 @@ function FileView({ active, selected, paths, snapshot, index, openFile, showTree
   function scrollToRange() {
     const range = source.current?.querySelector('.source-range');
     if (range) source.current.scrollTop = Math.max(0, range.offsetTop - 44);
+  }
+
+  function handleCodeContextMenu(event) {
+    if (!selected || preview) return;
+    event.preventDefault();
+    const { startLine, endLine, selectedText } = selectionLineRange(codeRef.current, sourceText, event.clientY);
+    const { symbol, location, prompt } = buildAskPrompt({ path: selected.path, sourceText, startLine, endLine });
+    const encodedPath = selected.path.split('/').map(encodeURIComponent).join('/');
+    const lineHash = startLine === endLine ? `#L${startLine}` : `#L${startLine}-L${endLine}`;
+    const githubUrl = snapshot?.repository && snapshot?.sha
+      ? `https://github.com/${snapshot.repository}/blob/${snapshot.sha}/${encodedPath}${lineHash}`
+      : selected.github_url;
+    setCtxMenu({
+      x: event.clientX,
+      y: event.clientY,
+      startLine,
+      endLine,
+      selectedText,
+      symbol,
+      location,
+      prompt,
+      githubUrl,
+    });
+  }
+
+  function selectAllCode() {
+    if (!codeRef.current) return;
+    const selection = window.getSelection?.();
+    if (!selection) return;
+    const range = document.createRange();
+    range.selectNodeContents(codeRef.current);
+    selection.removeAllRanges();
+    selection.addRange(range);
   }
 
   useLayoutEffect(() => {
@@ -119,12 +160,27 @@ function FileView({ active, selected, paths, snapshot, index, openFile, showTree
       aria-label={preview ? 'Просмотр Markdown' : start ? `Содержимое файла, выделены строки ${start}–${end}` : 'Содержимое файла'}>
       {preview
         ? <MarkdownPreview text={selected.fragments[0][1]} path={selected.path} {...{ snapshot, files, directories, index, openFile }} />
-        : <div className="source-contents" style={start ? { '--range-offset': start - 1, '--range-length': end - start + 1 } : undefined}>
+        : <div className="source-contents"
+          style={start ? { '--range-offset': start - 1, '--range-length': end - start + 1 } : undefined}
+          onContextMenu={handleCodeContextMenu}>
           {start && <span key={`${selected.path}:${start}-${end}`} id="cited-lines" className="source-range" aria-hidden="true" />}
           <pre className="source-gutter" aria-hidden="true">{renderGutter(selected.numbers)}</pre>
-          <pre className="source-code"><code><Fragments parts={selected.fragments} /></code></pre>
+          <pre ref={codeRef} className="source-code"><code><Fragments parts={selected.fragments} /></code></pre>
         </div>}
     </div> : <p className="source-empty">Файл пуст.</p>}
+    <CodeContextMenu
+      open={Boolean(ctxMenu)}
+      x={ctxMenu?.x ?? 0}
+      y={ctxMenu?.y ?? 0}
+      reference={ctxMenu ? { symbol: ctxMenu.symbol, startLine: ctxMenu.startLine, endLine: ctxMenu.endLine } : null}
+      hasSelection={Boolean(ctxMenu?.selectedText)}
+      githubUrl={ctxMenu?.githubUrl ?? ''}
+      onAsk={() => ctxMenu && askAssistant(ctxMenu.prompt)}
+      onCopy={() => ctxMenu?.selectedText && navigator.clipboard?.writeText(ctxMenu.selectedText).catch(() => {})}
+      onCopyLocation={() => ctxMenu?.location && navigator.clipboard?.writeText(ctxMenu.location).catch(() => {})}
+      onSelectAll={selectAllCode}
+      onClose={() => setCtxMenu(null)}
+    />
   </section>;
 }
 

@@ -307,6 +307,24 @@ def chunks_for_paths(
         ]
 
 
+def chunks_for_range(
+    database: Path, repository: str, sha: str, path: str, start_line: int, end_line: int, *, limit: int = 3,
+) -> list[SearchChunk]:
+    with closing(connect(database)) as connection, connection:
+        connection.execute("BEGIN")
+        require_snapshot(connection, repository, sha)
+        low, high = (start_line, end_line) if start_line <= end_line else (end_line, start_line)
+        return [
+            SearchChunk(*row)
+            for row in connection.execute("""
+                SELECT rowid, path, start_line, end_line, source
+                FROM source_chunk
+                WHERE path = ? AND end_line >= ? AND start_line <= ?
+                ORDER BY rowid LIMIT ?
+                """, (path, low, high, limit))
+        ]
+
+
 def all_search_chunks(database: Path, repository: str, sha: str) -> list[SearchChunk]:
     with closing(connect(database)) as connection, connection:
         connection.execute("BEGIN")
