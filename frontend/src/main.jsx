@@ -2,11 +2,13 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { requestJson, withQuery } from './api.js';
 import { Header } from './catalog.jsx';
+import { shortUnavailableReason } from './llm.js';
 import { AssistantPanel } from './panel.jsx';
 import { Workbench } from './workbench.jsx';
 import { loadHistory, rememberRepository } from './history.js';
 import { ASK_EVENT } from './ask.js';
 import { REVEAL_EVENT } from '../../codemap/static/inspector-place.mjs';
+import { plural } from '../../codemap/static/dependency-layers.mjs';
 import { mountSplitter } from '../../codemap/static/splitter.mjs';
 
 const narrowViewport = matchMedia('(max-width: 60rem)');
@@ -25,6 +27,14 @@ function App({ initial }) {
   const [view, setView] = useState(initial);
   const [narrow, setNarrow] = useState(narrowViewport.matches);
   const [panelOpen, setPanelOpen] = useState(!narrowViewport.matches);
+  const [treeOpen, setTreeOpen] = useState(true);
+  const [graphTheme, setGraphTheme] = useState('zed');
+  const [graphStats, setGraphStats] = useState(null);
+  const [graphSelectedPath, setGraphSelectedPath] = useState('');
+  const [graphRoles, setGraphRoles] = useState(null);
+  const [llmStatus, setLlmStatus] = useState(null);
+  const [llmBusy, setLlmBusy] = useState(false);
+  const [llmError, setLlmError] = useState('');
   const [activeTab, setActiveTab] = useState('questions');
   const [center, setCenter] = useState(currentCenter);
   const [mobileView, setMobileView] = useState(initial.mobileView);
@@ -110,6 +120,7 @@ function App({ initial }) {
 
   useEffect(() => {
     document.title = snapshot ? `${snapshot.repository} — CodeMap` : 'CodeMap';
+    setGraphSelectedPath('');
   }, [snapshotKey]);
 
   useLayoutEffect(() => {
@@ -138,6 +149,44 @@ function App({ initial }) {
     setPanelOpen(false);
     panelTrigger.current?.focus({ preventScroll: true });
   }
+
+  function togglePanel() {
+    if (panelOpen) closePanel();
+    else openPanel();
+  }
+
+  function toggleTree() {
+    setTreeOpen((current) => !current);
+  }
+
+  async function requestLlm(method, body) {
+    const url = currentView.current.urls?.llm;
+    if (!url) return null;
+    setLlmBusy(true);
+    setLlmError('');
+    try {
+      const { data } = await requestJson(url, { method, body });
+      setLlmStatus(data);
+      return data;
+    } catch (problem) {
+      setLlmError(problem.message);
+      return null;
+    } finally {
+      setLlmBusy(false);
+    }
+  }
+
+  useEffect(() => {
+    if (view.urls?.llm) requestLlm('GET');
+  }, [view.urls?.llm]);
+
+  const llm = useMemo(() => ({
+    status: llmStatus,
+    busy: llmBusy,
+    error: llmError,
+    refresh: () => requestLlm('GET'),
+    update: (body) => requestLlm('PUT', body),
+  }), [llmStatus, llmBusy, llmError]);
 
   function routeFor(params) {
     return withQuery(view.urls.index, { ...snapshot, file: view.selected?.path, ...params });
@@ -222,13 +271,54 @@ function App({ initial }) {
     sourceReturn.current = null;
   }
 
-  return <main className={`workspace${snapshot ? '' : ' workspace-empty'}`} data-mobile-view={mobileView} data-center-view={center}>
-    <Header {...{ view, openSnapshot, panelOpen, openPanel, panelTrigger, disclosure }} pending={pendingImport} recent={recent} setRecent={setRecent}
+  const graphDemo = Boolean(snapshot) && center === 'graph';
+  const activeProvider = llmStatus?.providers.find((item) => item.id === llmStatus.active);
+  const connText = !activeProvider
+    ? 'Подключение…'
+    : activeProvider.ready
+      ? `${activeProvider.id === 'cloud' ? 'Облако' : 'Локально'} · ${activeProvider.model}`
+      : shortUnavailableReason(activeProvider);
+  return <main className={`workspace${snapshot ? '' : ' workspace-empty'}`} data-mobile-view={mobileView} data-center-view={center}
+    data-graph-theme={graphDemo ? graphTheme : undefined}
+    data-tree-collapsed={graphDemo && !treeOpen ? 'true' : undefined}>
+    <Header {...{ view, openSnapshot, panelOpen, openPanel, panelTrigger, disclosure, graphDemo, treeOpen, graphTheme }}
+      onGraphTheme={setGraphTheme}
+      onToggleTree={toggleTree} onTogglePanel={togglePanel}
+      pending={pendingImport} recent={recent} setRecent={setRecent}
       setPending={setPendingImport} onCatalog={(data) => setView((current) => ({ ...current, catalog: data.catalog }))} />
     {snapshot && <>
-      <Workbench key={`workbench:${snapshotKey}`} {...{ view, snapshot, center, selectCenter, openFile, showTree, source, error }} />
-      <AssistantPanel key={`panel:${snapshotKey}`} {...{ snapshot, activeTab, setActiveTab, panel, resize, narrow }} urls={view.urls}
-        selected={view.selected} open={panelOpen} close={closePanel} openSource={openFile} />
+      <Workbench key={`workbench:${snapshotKey}`} {...{ view, snapshot, center, selectCenter, openFile, showTree, source, error, graphDemo, treeOpen, graphSelectedPath }}
+        onGraphStats={setGraphStats} onSelectGraphPath={setGraphSelectedPath} onGraphRoles={setGraphRoles} />
+      <AssistantPanel key={`panel:${snapshotKey}`} {...{ snapshot, activeTab, setActiveTab, panel, resize, narrow, graphDemo, llm }} urls={view.urls}
+        selected={view.selected} open={panelOpen} close={closePanel} openSource={openFile} roles={graphRoles} />
+      {graphDemo && <footer className="workspace-statusbar" aria-label="Строка состояния">
+        <div className="statusbar-left">
+          <span className="statusbar-item">
+            {graphStats
+              ? `${graphStats.nodes} ${plural(graphStats.nodes, 'модуль', 'модуля', 'модулей')} · ${graphStats.edges} ${plural(graphStats.edges, 'связь', 'связи', 'связей')}`
+              : `${view.snapshot.paths.length} ${plural(view.snapshot.paths.length, 'файл', 'файла', 'файлов')}`}
+          </span>
+          {graphStats && <>
+            <span className="statusbar-sep" aria-hidden="true">·</span>
+            <span className="statusbar-item statusbar-files">
+              {`${view.snapshot.paths.length} ${plural(view.snapshot.paths.length, 'файл', 'файла', 'файлов')} всего`}
+            </span>
+          </>}
+          {(graphSelectedPath || view.selected?.path) && <>
+            <span className="statusbar-sep statusbar-file-sep" aria-hidden="true">·</span>
+            <code className="statusbar-file" title={graphSelectedPath || view.selected.path}>{graphSelectedPath || view.selected.path}</code>
+          </>}
+        </div>
+        <div className="statusbar-right">
+          {view.urls?.llm && (
+            <span className="statusbar-conn" data-ready={activeProvider ? String(activeProvider.ready) : undefined}
+              title={activeProvider ? `${activeProvider.title}: ${activeProvider.detail}` : 'Проверяем доступность модели'}>
+              <i className="model-dot" data-ready={activeProvider ? String(activeProvider.ready) : undefined} aria-hidden="true" />
+              <span>{connText}</span>
+            </span>
+          )}
+        </div>
+      </footer>}
     </>}
   </main>;
 }
