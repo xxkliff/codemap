@@ -141,7 +141,8 @@ class RepositoryQuestionTest(unittest.TestCase):
         self.ollama_replies(lambda prompt: {"answer": None, "citations": []})
         response = self.ask(question="В какой облачный сервис отправляется значение опции?")
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.json(), {"answer": None, "sources": []})
+        result = response.json()
+        self.assertEqual((result["answer"], result["sources"], result["status"]), (None, [], "unverified"))
         self.transport.assert_called_once()
 
     def test_invented_or_out_of_bounds_citations_are_rejected(self):
@@ -161,7 +162,8 @@ class RepositoryQuestionTest(unittest.TestCase):
             with self.subTest(invalid=invalid):
                 response = self.ask()
                 self.assertEqual(response.status_code, 200)
-                self.assertEqual(response.json(), {"answer": None, "sources": []})
+                result = response.json()
+                self.assertEqual((result["answer"], result["sources"], result["status"]), (None, [], "unverified"))
 
     def test_switch_queries_only_the_new_snapshot(self):
         received = []

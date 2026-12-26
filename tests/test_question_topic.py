@@ -46,7 +46,8 @@ class QuestionTopicTest(unittest.TestCase):
     def test_off_topic_question_is_refused_after_the_plan_without_asking_for_an_answer(self):
         self.model_replies({"keywords": ["weather"], "paths": [], "off_topic": True})
         response = self.ask("/question", "Какая погода в Москве?")
-        self.assertEqual(response.json(), {"answer": qa.OFF_TOPIC_ANSWER, "sources": []})
+        result = response.json()
+        self.assertEqual((result["answer"], result["sources"], result["status"]), (qa.OFF_TOPIC_ANSWER, [], "off_topic"))
         self.assertEqual(len(self.prompts), 1)
         self.assertIn("off_topic", self.prompts[0][0])
 

@@ -129,7 +129,8 @@ class RepositoryHistoryMapTest(unittest.TestCase):
 
     def test_temporary_question_failures_leave_prior_results_including_insufficient_data(self):
         self.ollama_replies(lambda _: {"answer": None, "citations": []})
-        self.assertEqual(self.post_question().json(), {"answer": None, "sources": []})
+        result = self.post_question().json()
+        self.assertEqual((result["answer"], result["sources"], result["status"]), (None, [], "unverified"))
         saved = self.history().json()
         self.assertEqual(len(saved), 1)
         self.transport.side_effect = [URLError("offline"), BytesIO(b"not JSON"), BytesIO(b"not JSON")]
