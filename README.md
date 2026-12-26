@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  <a href="#о-проекте">О проекте</a> · <a href="#возможности">Возможности</a> · <a href="#как-это-выглядит">Как это выглядит</a> · <a href="#запуск">Запуск</a> · <a href="https://github.com/xxkliff/codemap/releases/latest">Скачать</a>
+  <a href="#о-проекте">О проекте</a> · <a href="#возможности">Возможности</a> · <a href="#как-это-выглядит">Как это выглядит</a> · <a href="#запуск">Запуск</a> · <a href="https://github.com/xxkliff/codemap/releases/latest">Скачать</a> · <a href="docs/user-research.md">Опрос</a> · <a href="%D0%9E%D1%82%D1%87%D0%B5%D1%82.docx">Отчёт</a> · <a href="%D0%9F%D1%80%D0%B5%D0%B7%D0%B5%D0%BD%D1%82%D0%B0%D1%86%D0%B8%D1%8F.pdf">Презентация</a>
 </p>
 
 <p align="center">

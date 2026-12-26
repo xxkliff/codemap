@@ -1,5 +1,10 @@
 # Исследование пользователей
 
+Опрос проходил в Google Forms, его прошёл 21 человек:
+
+- [Сам опрос](https://docs.google.com/forms/d/e/1FAIpQLSehPQ8j3Aco7eO2g2B2uoUwIMMUduthHNH4lZTvP0-jHiVDoQ/viewform)
+- [Результаты опроса](https://docs.google.com/forms/d/1SBUtn7MRFH8ppWB7UaJIPdbBa7rWVgI9YVueHDe9gk0/viewanalytics)
+
 ## Метод
 
 - Онлайн-опрос в Google Forms, 29–30 ноября 2026. Ответили 21 человек, личные данные не собирались.
