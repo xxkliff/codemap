@@ -56,10 +56,31 @@ class SubscriptionProgramTest(unittest.TestCase):
             sent = subscription.command("codex")
             self.assertEqual(sent[:5], ["exec", "--model", "gpt-b", "-c", "model_reasoning_effort=high"])
             self.assertEqual(sent[-1], "-")
+            self.assertIn("model_reasoning_effort=low", subscription.command("codex", light=True))
             subscription.choose("claude", "claude-opus-5-5", "low")
             self.assertEqual(subscription.command("claude")[:5], ["-p", "--model", "claude-opus-5-5", "--effort", "low"])
+            subscription.choose("claude", "claude-opus-5-5", "max")
+            self.assertEqual(subscription.command("claude", light=True)[4], "low")
+            self.assertEqual(subscription.command("claude")[4], "max")
             subscription.choose("claude", "retired", "low")
             self.assertIn("claude-sonnet-5-5", subscription.command("claude"))
+
+    def test_claude_reports_its_answer_with_tokens_and_errors_stay_readable(self):
+        usage = {"input_tokens": 2, "cache_creation_input_tokens": 900, "cache_read_input_tokens": 50, "output_tokens": 9}
+        reply = json.dumps({"type": "result", "result": '{"ok": true}', "usage": usage})
+        with patch("codemap.subscription.find", return_value="program"):
+            with patch("codemap.subscription.run", return_value=(0, reply, "")):
+                self.assertEqual(subscription.ask("claude", "q", 5), (
+                    '{"ok": true}', {"input_tokens": 952, "cached_tokens": 50, "output_tokens": 9},
+                ))
+                self.assertEqual(subscription.ask("codex", "q", 5), (reply, {}))
+            for spent in ({}, {"usage": None}, {"usage": {"input_tokens": 2}}):
+                with patch("codemap.subscription.run", return_value=(0, json.dumps({"result": '{"ok": true}', **spent}), "")):
+                    self.assertEqual(subscription.ask("claude", "q", 5), ('{"ok": true}', {}))
+            failed = json.dumps({"result": "Usage limit reached", "usage": usage})
+            with patch("codemap.subscription.run", return_value=(1, failed, "")):
+                with self.assertRaisesRegex(subscription.SubscriptionError, "не ответил: Usage limit reached"):
+                    subscription.ask("claude", "q", 5)
 
     def test_model_gets_no_tools_or_connected_apps(self):
         claude, codex = subscription.ASK["claude"], subscription.ASK["codex"]

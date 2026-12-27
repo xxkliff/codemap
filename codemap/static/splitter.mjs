@@ -1,14 +1,10 @@
 // Draggable divider for a side panel. Mouse, touch and keyboard.
 // Dragging past the minimum size folds the panel into a wide strip at the edge; the strip stays grabbable,
-// and dragging it back (or clicking it) opens the panel again. Double click restores the default size.
+// and dragging it back (or clicking it) opens the panel again. Double click restores the default size,
+// or with `doubleClickFolds` folds the panel and opens it back at its last size.
 
 export function clampSize(value, minimum, maximum) {
   return Math.min(Math.max(minimum, maximum), Math.max(minimum, Math.round(value)));
-}
-
-// sign = 1: moving the pointer right/down makes the area bigger; sign = -1: moving it left/up does.
-export function draggedSize({ start, delta, sign, minimum, maximum }) {
-  return clampSize(start + sign * delta, minimum, maximum);
 }
 
 // Below half of the minimum size the panel folds; between that and the minimum it stays at the minimum.
@@ -21,7 +17,7 @@ const CLICK_DISTANCE = 4;
 
 export function mountSplitter(handle, {
   axis = 'x', sign = 1, minimum, maximum, current, fallback, strip = 14, apply, storageKey, label,
-  onChange, onDragStart, onDragEnd,
+  onChange, onDragStart, onDragEnd, doubleClickFolds = false,
 }) {
   const listeners = new AbortController();
   const options = { signal: listeners.signal };
@@ -60,10 +56,11 @@ export function mountSplitter(handle, {
 
   function show() {
     const visible = collapsed ? strip : size;
-    apply(visible);
+    // The second value is the width of the open panel, or the narrowest one it can open to while folded.
+    apply(visible, collapsed ? low : size);
     handle.setAttribute('aria-valuenow', visible);
     handle.setAttribute('aria-valuetext', collapsed ? 'Панель свёрнута' : `${visible} пикс.`);
-    handle.setAttribute('aria-label', collapsed ? `${label}: свёрнута, потяните или нажмите, чтобы открыть` : label);
+    handle.setAttribute('aria-label', collapsed ? `${label}: свёрнута, потяните или нажмите${doubleClickFolds ? ' дважды' : ''}, чтобы открыть` : label);
     if (collapsed) handle.dataset.collapsed = ''; else delete handle.dataset.collapsed;
   }
 
@@ -107,6 +104,7 @@ export function mountSplitter(handle, {
     limits();
     if (collapsed) { show(); return; }
     if (preferred !== undefined) open(preferred);
+    else if (current() < low) { size = low; show(); }
   }
 
   function reset() {
@@ -135,9 +133,7 @@ export function mountSplitter(handle, {
   handle.addEventListener('keydown', (event) => {
     if (event.key === 'Enter' || event.key === ' ') {
       event.preventDefault();
-      if (collapsed) open(preferred ?? fallback());
-      else { fold(); }
-      save();
+      toggle();
       return;
     }
     const step = event.shiftKey ? 64 : 16;
@@ -176,8 +172,9 @@ export function mountSplitter(handle, {
   handle.addEventListener('pointerup', (event) => {
     if (event.pointerId !== drag?.id) return;
     const { wasCollapsed, moved } = drag;
-    // A plain click on the folded strip opens the panel at its last size.
-    if (wasCollapsed && !moved) open(preferred ?? fallback());
+    // A plain click on the folded strip opens the panel at its last size. Not where a double click does it:
+    // the strip would move away and the second click would land on the panel content.
+    if (wasCollapsed && !moved && !doubleClickFolds) open(preferred ?? fallback());
     finish();
     save();
   }, options);
@@ -186,7 +183,12 @@ export function mountSplitter(handle, {
     if (event.pointerId === drag?.id) finish();
   }, options);
 
-  handle.addEventListener('dblclick', reset, options);
+  function toggle() {
+    if (collapsed) open(preferred ?? fallback()); else fold();
+    save();
+  }
+
+  handle.addEventListener('dblclick', doubleClickFolds ? toggle : reset, options);
   window.addEventListener('resize', fit, options);
   limits();
   if (collapsed) {
@@ -207,6 +209,11 @@ export function mountSplitter(handle, {
       limits();
       open(preferred ?? fallback());
       save();
+    },
+    // Folds the panel and hands the focus to its strip: the button that asked for it is hidden now.
+    fold() {
+      if (!collapsed) toggle();
+      handle.focus({ preventScroll: true });
     },
     destroy() { finish(); listeners.abort(); },
   };

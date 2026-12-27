@@ -286,7 +286,6 @@ def main(argv: list[str] | None = None) -> int:
     if tray:
         from codemap import qa
 
-        quiet_connection_resets()
         return tray_module.run(
             application, port=port, root=root, first_page=None if arguments.no_browser else url + START_PAGE,
             provider_title=qa.provider_title,

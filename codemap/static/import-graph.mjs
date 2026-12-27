@@ -156,7 +156,6 @@ function graphStyle(canvas) {
       },
     },
     { selector: 'edge.scheme.straight', style: { 'curve-style': 'straight' } },
-    { selector: 'node.block', style: { 'border-width': 0, 'underlay-opacity': 0, 'background-opacity': 0 } },
   ];
 }
 
@@ -248,10 +247,20 @@ function createDetails(nodes, edges, roleOf, insightUrl, blockInsightUrl, edgeCo
     return row;
   }
 
-  // The AI describes a file or a block: the card says who wrote it, waits for the answer and offers to ask again.
+  // The AI describes a file, a block or an arrow only when asked: the card offers it, waits for the answer and offers to ask again.
   function aiCard(key, url, waiting, title, warning, fill) {
     const block = element('div', 'graph-card graph-insight');
     const id = renderId;
+    const askButton = (label, fresh, look = 'graph-link') => {
+      const button = element('button', look, label);
+      button.type = 'button';
+      button.addEventListener('click', () => load(fresh));
+      return button;
+    };
+    // The pressed button is gone by now. Focus the reader has moved elsewhere stays there.
+    const keepFocus = () => {
+      if (document.activeElement === document.body) block.querySelector('button')?.focus({ preventScroll: true });
+    };
 
     function show(result) {
       block.replaceChildren();
@@ -270,41 +279,57 @@ function createDetails(nodes, edges, roleOf, insightUrl, blockInsightUrl, edgeCo
       head.append(badge);
       block.append(head);
       fill(block, result.insight);
+      const again = askButton('Объяснить заново', true);
+      again.title = 'Спросить модель ещё раз и заменить это описание';
+      block.append(again);
     }
 
     function fail(message) {
       block.classList.add('is-compact');
       const line = element('span', 'graph-ai-off', `Описание от ИИ не получено: ${shorten(message, 110)}`);
       line.title = message;
-      block.replaceChildren(line);
-      const retry = element('button', 'graph-link', 'Повторить');
-      retry.type = 'button';
-      retry.addEventListener('click', load);
-      block.append(retry);
+      block.replaceChildren(line, askButton('Повторить', false));
+      keepFocus();
     }
 
-    function load() {
-      if (insights.has(key)) { show(insights.get(key)); return; }
+    // A fresh answer replaces the former one only when it has come: until then the former one is kept.
+    function load(fresh = false) {
+      const former = insights.get(key);
+      insights.delete(key);
       request?.abort();
       request = new AbortController();
       const { signal } = request;
       block.classList.add('is-compact');
       block.replaceChildren(element('span', 'graph-ai-off graph-loading', waiting));
       block.setAttribute('role', 'status');
-      fetch(url, { signal, headers: { Accept: 'application/json' } })
+      fetch(url, { method: fresh ? 'POST' : 'GET', signal, headers: { Accept: 'application/json' } })
         .then(async (response) => {
           const data = await response.json().catch(() => ({}));
           if (!response.ok) throw new Error(typeof data.detail === 'string' ? data.detail : `ошибка ${response.status}`);
+          if (fresh && !data.available) throw new Error(data.reason);
           return data;
         })
         .then((data) => {
           insights.set(key, data);
-          if (id === renderId) show(data);
+          if (id !== renderId) return;
+          show(data);
+          keepFocus();
         })
-        .catch((error) => { if (!signal.aborted && id === renderId) fail(error.message); });
+        .catch((error) => {
+          if (signal.aborted || id !== renderId) return;
+          if (!fresh) { fail(error.message); return; }
+          insights.set(key, former);
+          show(former);
+          const line = element('p', 'graph-ai-off', `Новое описание не получено, показано прежнее: ${shorten(error.message, 110)}`);
+          line.title = error.message;
+          block.append(line);
+          keepFocus();
+        });
     }
 
-    if (url) load(); else block.hidden = true;
+    if (!url) block.hidden = true;
+    else if (insights.get(key)?.available) show(insights.get(key));
+    else block.append(element('h3', '', title), askButton('Получить описание от ИИ', false, 'command'));
     return block;
   }
 
@@ -318,6 +343,7 @@ function createDetails(nodes, edges, roleOf, insightUrl, blockInsightUrl, edgeCo
         block.append(title, element('p', '', insight.purpose));
         if (insight.flow) block.append(element('p', 'graph-lead', insight.flow));
         subtitle.textContent = insight.title;
+        for (const item of symbolItems.values()) item.querySelector('.graph-ai-summary')?.remove();
         for (const part of insight.parts) {
           const item = symbolItems.get(part.name);
           if (item) item.append(element('span', 'graph-ai-summary', part.summary));
@@ -613,20 +639,12 @@ function createKey(roles) {
 }
 
 export function renderImportGraph(view, { nodes, edges, insight_url: insightUrl, block_insight_url: blockInsightUrl = '', edge_code_url: edgeCodeUrl = '', edge_insight_url: edgeInsightUrl = '', link_insight_url: linkInsightUrl = '', overview_url: overviewUrl = '', overview: savedOverview = null }, openFile, options = {}) {
-  const { managed = false, onStateChange = null, onSelectPath = null } = options;
+  const { onStateChange = null, onSelectPath = null } = options;
   const canvas = view.querySelector('.graph-canvas');
   const controls = view.querySelector('.graph-controls');
-  const picker = controls?.elements?.file ?? null;
-  const query = controls?.elements?.['graph-query'] ?? null;
-  const layoutButtons = controls ? [...controls.querySelectorAll('[data-layout]')] : [];
   // A large project opens as the map of blocks: hundreds of files with all their arrows cannot be read.
   let layoutMode = nodes.length > LARGE_PROJECT ? 'free' : 'scheme'; // what the buttons ask for: 'scheme' or 'free'
   let activeMode = null; // what is drawn now; nothing until the first view is shown
-  const open = controls?.querySelector('button[type="submit"]') ?? null;
-  const fitButton = view.querySelector('.graph-fit');
-  const zoomIn = view.querySelector('.graph-zoom-in');
-  const zoomOut = view.querySelector('.graph-zoom-out');
-  const resetButton = view.querySelector('.graph-reset');
   const status = view.querySelector('.graph-selection-status');
   const listeners = new AbortController();
   const { signal } = listeners;
@@ -634,7 +652,7 @@ export function renderImportGraph(view, { nodes, edges, insight_url: insightUrl,
   let showDescriptions = true;
   let showTests = true;
   let showConfigs = true;
-  const currentFilter = () => (query ? query.value : filterText).trim().toLowerCase();
+  const currentFilter = () => filterText.trim().toLowerCase();
   const paths = nodes.map(({ path }) => path);
   const layers = dependencyLayers(paths, edges);
   // Wrap wide layers into compact rows of at most 4 nodes so the initial graph reads clearly at desktop widths.
@@ -663,7 +681,6 @@ export function renderImportGraph(view, { nodes, edges, insight_url: insightUrl,
   const groupLabel = (key) => (key.startsWith('ai:') ? key.slice(3) : folderLabel(key));
   const groupKey = (path) => groupOfPath.get(path) ?? folder(path);
   const groupAbout = new Map(); // `ai:<group name>` -> one sentence of the AI about the block
-  const blocksButton = controls?.querySelector('.graph-blocks') ?? null;
   let selectedPath = '';
   let selectedEdge = null;
   let selectedBlock = ''; // key of the block whose description is shown
@@ -719,14 +736,7 @@ export function renderImportGraph(view, { nodes, edges, insight_url: insightUrl,
   // Numbers say where to start reading; they stand in the same places in "Схема" and in "Свободно".
   let order = readingOrder(paths, edges);
   let numbers = layoutNumbers(order, layers);
-  const orderButton = view.querySelector('.graph-order');
-  let showNumbers = (managed || Boolean(orderButton)) && order.length > 1;
-  const syncOrderButton = () => {
-    if (!orderButton) return;
-    orderButton.hidden = order.length < 2;
-    orderButton.setAttribute('aria-pressed', String(showNumbers));
-  };
-  syncOrderButton();
+  let showNumbers = order.length > 1;
   // The first line is the file, the second is what it does: the name given by the AI, or the role while there is none.
   const nodeLabel = (path) => `${shorten(base(path), 21)}\n${shorten(names.get(path) ?? ROLES[roleOf(path)].short, 21)}`;
   const weight = ({ path, rank }) => rank ?? importers.get(path).size;
@@ -828,7 +838,6 @@ export function renderImportGraph(view, { nodes, edges, insight_url: insightUrl,
       if (useDomFaces) {
         node.data('cardFace', '');
         node.removeClass('has-card');
-        node.removeClass('has-badge');
       } else {
         const cardFace = nodeCardImage({
           width: node.data('width'),
@@ -847,7 +856,6 @@ export function renderImportGraph(view, { nodes, edges, insight_url: insightUrl,
         keepUris.add(cardFace);
         node.data('cardFace', cardFace);
         node.addClass('has-card');
-        node.removeClass('has-badge');
       }
     }));
     pruneCardCache(keepUris);
@@ -886,8 +894,6 @@ export function renderImportGraph(view, { nodes, edges, insight_url: insightUrl,
       return Math.abs(at.x - start.x) > .5 || Math.abs(at.y - start.y) > .5;
     });
   };
-  const syncReset = () => { if (resetButton) resetButton.disabled = !isMoved(); emitState(); };
-
   // ---- Blocks of the project: groups of the AI (folders while it has not answered or is not available) --------------
   let blockCache = null;
   const blocks = () => {
@@ -910,12 +916,6 @@ export function renderImportGraph(view, { nodes, edges, insight_url: insightUrl,
   // In a large project only whole blocks are joined by arrows; a small one can afford every arrow of every open file.
   const compact = nodes.length > LARGE_PROJECT;
   const allOpen = () => openKeys().size === blocks().list.length;
-
-  function syncBlocksButton() {
-    if (!blocksButton) return;
-    blocksButton.hidden = activeMode !== 'free' || !hasBlocks();
-    if (!blocksButton.hidden) blocksButton.textContent = allOpen() ? 'Свернуть всё' : 'Развернуть всё';
-  }
 
   function drawCards() {
     const cards = graph.nodes('.block');
@@ -995,7 +995,6 @@ export function renderImportGraph(view, { nodes, edges, insight_url: insightUrl,
       fileEdges().forEach((edge) => { edge.toggleClass('is-cross', compact && groupKey(edge.data('source')) !== groupKey(edge.data('target'))); });
     });
     decorate();
-    syncBlocksButton();
   }
 
   const visible = () => canvas.clientWidth > 0 && canvas.clientHeight > 0;
@@ -1038,22 +1037,9 @@ export function renderImportGraph(view, { nodes, edges, insight_url: insightUrl,
     emitState();
   }
 
-  function populatePicker() {
+  function findMatches() {
     const search = currentFilter();
     matches = new Set(paths.filter((path) => path.toLowerCase().includes(search)));
-    if (!picker) return;
-    const option = (path) => new Option(path, path);
-    const choices = hasBlocks() ? blocks().list.map((block) => {
-      const members = block.paths.filter((path) => matches.has(path));
-      if (!members.length) return null;
-      const group = document.createElement('optgroup');
-      group.label = block.title;
-      group.append(...members.map(option));
-      return group;
-    }).filter(Boolean) : [...matches].map(option);
-    picker.replaceChildren(new Option('Выберите файл', ''), ...choices);
-    picker.value = selectedPath;
-    picker.disabled = !matches.size;
   }
 
   const isKindHidden = (path) => {
@@ -1143,8 +1129,6 @@ export function renderImportGraph(view, { nodes, edges, insight_url: insightUrl,
     selectedEdge = null;
     selectedBlock = '';
     selectedBundle = null;
-    if (picker) picker.value = '';
-    if (open) open.disabled = true;
   }
 
   // Opens the blocks of the given files. With `peek` the block is closed again as soon as another file is chosen.
@@ -1296,7 +1280,7 @@ export function renderImportGraph(view, { nodes, edges, insight_url: insightUrl,
     before.forEach((value, opened) => pushes.set(opened, value));
     pushes.set(key, steps);
     held = true;
-    syncReset();
+    emitState();
   }
 
   // Closing one block must not move the picture: the other blocks stay where they stand (those that stepped aside for it
@@ -1327,7 +1311,7 @@ export function renderImportGraph(view, { nodes, edges, insight_url: insightUrl,
     if (spot) graph.getElementById(blockId(key)).position(spot);
     before.forEach((value, opened) => pushes.set(opened, value));
     held = true;
-    syncReset();
+    emitState();
   }
 
   // Closes one block from its frame: nothing is chosen afterwards, so nothing covers the map.
@@ -1462,11 +1446,7 @@ export function renderImportGraph(view, { nodes, edges, insight_url: insightUrl,
       if (!button) {
         button = element('button', 'command graph-fold', '−');
         button.type = 'button';
-        button.addEventListener('click', () => {
-          const focused = document.activeElement === button;
-          foldBlock(key);
-          if (focused) blocksButton?.focus();
-        });
+        button.addEventListener('click', () => foldBlock(key));
         foldButtons.set(key, button);
         folds.append(button);
       }
@@ -1501,12 +1481,7 @@ export function renderImportGraph(view, { nodes, edges, insight_url: insightUrl,
   function selectPath(path, { still = false } = {}) {
     clearSelection();
     selectedPath = path;
-    if (picker) picker.value = path;
-    if (open) open.disabled = !path;
     const filtering = Boolean(currentFilter());
-    if (fitButton) fitButton.disabled = !matches.size;
-    if (zoomIn) zoomIn.disabled = !matches.size;
-    if (zoomOut) zoomOut.disabled = !matches.size;
     const redrawn = showFiles(path ? [path] : [], true);
     drawCards();
     highlight();
@@ -1524,7 +1499,7 @@ export function renderImportGraph(view, { nodes, edges, insight_url: insightUrl,
   }
 
   function updateMatches() {
-    populatePicker();
+    findMatches();
     const firstMatch = currentFilter() ? matches.values().next().value : '';
     selectPath(matches.has(selectedPath) ? selectedPath : firstMatch ?? '');
   }
@@ -1570,8 +1545,7 @@ export function renderImportGraph(view, { nodes, edges, insight_url: insightUrl,
     highlight();
     if (!first) describe();
     decorate();
-    syncBlocksButton();
-    syncReset();
+    emitState();
     graph.forceRender();
     // The two views are far apart on the canvas, so the camera goes to the new picture instead of staying where the old one was.
     if (!first) {
@@ -1586,7 +1560,7 @@ export function renderImportGraph(view, { nodes, edges, insight_url: insightUrl,
       blockShift.clear();
       fileShift.clear();
       drawBlocks();
-      syncReset();
+      emitState();
       highlight();
     } else {
       schemeMoved = null;
@@ -1595,7 +1569,7 @@ export function renderImportGraph(view, { nodes, edges, insight_url: insightUrl,
         routeScheme();
       });
     }
-    syncReset();
+    emitState();
     fit();
   }
 
@@ -1618,7 +1592,7 @@ export function renderImportGraph(view, { nodes, edges, insight_url: insightUrl,
       const [shifts, id] = node.hasClass('folder') || node.hasClass('block') ? [blockShift, node.data('key')] : [fileShift, node.id()];
       shifts.set(id, shifted(moved, shifts.get(id)));
     }
-    syncReset();
+    emitState();
   });
 
   function getModuleGroups() {
@@ -1741,36 +1715,11 @@ export function renderImportGraph(view, { nodes, edges, insight_url: insightUrl,
     else hover(null);
   });
   graph.on('mouseout', (event) => { if (event.target === graph) hover(null); });
-  blocksButton?.addEventListener('click', toggleAll, { signal });
-  query?.addEventListener('input', updateMatches, { signal });
-  query?.addEventListener('keydown', (event) => {
-    if (event.key !== 'Enter' || event.isComposing) return;
-    event.preventDefault();
-    if (picker && !picker.disabled) picker.focus();
-  }, { signal });
-  picker?.addEventListener('change', () => selectPath(picker.value), { signal });
-  for (const button of layoutButtons) {
-    button.addEventListener('click', () => {
-      layoutMode = button.dataset.layout;
-      for (const other of layoutButtons) other.setAttribute('aria-pressed', String(other === button));
-      changeLayout();
-    }, { signal });
-  }
   // Escape shrinks the wide card back, wherever the focus is (the button that had it is redrawn when another file is chosen).
   document.addEventListener('keydown', (event) => {
     if (event.key !== 'Escape' || view.hidden || !view.isConnected) return;
     if (details.collapseWide()) { event.preventDefault(); event.stopPropagation(); }
   }, { signal, capture: true });
-  controls?.addEventListener('submit', (event) => {
-    event.preventDefault();
-    if (selectedPath) openFile(graph.getElementById(selectedPath).data('url'));
-  }, { signal });
-  orderButton?.addEventListener('click', () => {
-    showNumbers = !showNumbers;
-    orderButton.setAttribute('aria-pressed', String(showNumbers));
-    decorate();
-    emitState();
-  }, { signal });
   const stopPlace = subscribePlace((place) => {
     placeDock();
     if (place === 'right') revealInspector();
@@ -1778,10 +1727,6 @@ export function renderImportGraph(view, { nodes, edges, insight_url: insightUrl,
   });
   signal.addEventListener('abort', stopPlace);
   placeDock();
-  fitButton?.addEventListener('click', fit, { signal });
-  resetButton?.addEventListener('click', resetLayout, { signal });
-  zoomIn?.addEventListener('click', () => zoom(1.25), { signal });
-  zoomOut?.addEventListener('click', () => zoom(.8), { signal });
   // ---- The AI of the graph: names of the blocks, roles by meaning, groups and the order of reading ----------------------
   // The picture is drawn at once from the imports; what the AI says arrives a little later and is kept for this snapshot.
   const roleClasses = Object.keys(ROLES).map((role) => `role-${role}`).join(' ');
@@ -1808,7 +1753,7 @@ export function renderImportGraph(view, { nodes, edges, insight_url: insightUrl,
     }
     const known = reading.filter((path) => roles.has(path));
     if (known.length > 1) {
-      if (order.length < 2) showNumbers = managed || Boolean(orderButton);
+      if (order.length < 2) showNumbers = true;
       order = known;
       numbers = layoutNumbers(order, layers);
     }
@@ -1817,7 +1762,6 @@ export function renderImportGraph(view, { nodes, edges, insight_url: insightUrl,
       node.addClass(`role-${roleOf(node.id())}`);
     }));
     renderKey();
-    syncOrderButton();
     blockCache = null;
     if (activeMode === 'free') {
       drawBlocks();
@@ -1826,11 +1770,11 @@ export function renderImportGraph(view, { nodes, edges, insight_url: insightUrl,
       fit();
     }
     if (activeMode !== null) {
-      populatePicker();
+      findMatches();
       describe();
     }
     decorate();
-    syncReset();
+    emitState();
   }
 
   // Normally the AI has already read the project while it was being opened and the answer comes with the graph, so the first
@@ -1845,11 +1789,10 @@ export function renderImportGraph(view, { nodes, edges, insight_url: insightUrl,
   }
 
   if (savedOverview) applyOverview(savedOverview);
-  for (const button of layoutButtons) button.setAttribute('aria-pressed', String(button.dataset.layout === layoutMode));
-  populatePicker();
+  findMatches();
   changeLayout();
   updateMatches();
-  syncReset();
+  emitState();
   if (!savedOverview) loadOverview();
 
   let fitted = false;
@@ -1913,13 +1856,11 @@ export function renderImportGraph(view, { nodes, edges, insight_url: insightUrl,
     setLayout(mode) {
       if (mode !== 'scheme' && mode !== 'free') return;
       layoutMode = mode;
-      for (const other of layoutButtons) other.setAttribute('aria-pressed', String(other.dataset.layout === mode));
       changeLayout();
       emitState();
     },
     setShowNumbers(value) {
       showNumbers = Boolean(value);
-      syncOrderButton();
       decorate();
       emitState();
     },

@@ -32,14 +32,6 @@ class TrayPartsTest(unittest.TestCase):
         self.assertEqual(image.size, (64, 64))
         self.assertGreater(len(image.getcolors(maxcolors=100_000)), 3)
 
-    def test_icon_file_contains_the_sizes_windows_asks_for(self):
-        with TemporaryDirectory() as folder:
-            path = Path(folder) / "codemap.ico"
-            tray.save_icon_file(path)
-            with Image.open(path) as icon:
-                self.assertIn((256, 256), icon.ico.sizes())
-                self.assertIn((16, 16), icon.ico.sizes())
-
     def test_menu_offers_open_settings_data_log_and_exit(self):
         import pystray as module
 

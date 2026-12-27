@@ -73,9 +73,10 @@ class RouteTest(unittest.TestCase):
 
         first, second = self.prompts
         self.assertEqual(first["readme"], "# Счётчик\nСчитает слова в файле.\n")
-        self.assertEqual([file["path"] for file in first["files"]], ["pkg/__main__.py", "pkg/reader.py"])
-        self.assertEqual(first["files"][1]["symbols"], ["Reader 3: count 2"])
-        self.assertTrue(first["run"])
+        self.assertEqual(first["files"].split("\n"), [
+            "i | file | symbols | doc", "pkg/:", "0 | __main__.py | main 2 | -", "1 | reader.py | Reader 3: count 2 | -",
+        ])
+        self.assertEqual(first["run"].split("\n")[:3], ["depth | file | name", "0 | 0 | <запуск>", "1 | 0 | main"])
         self.assertIn("2:     def count(self, path):", second["steps"][2]["code"])
 
         # Reader.missing_too is not in the code and falls back to the class, already a step; file 7 does not exist.
@@ -126,6 +127,14 @@ class RouteTest(unittest.TestCase):
     def test_symbols_cover_decorators_and_methods(self):
         ranges = route.symbol_ranges(repository.SourceFile("a.py", "@deco\ndef f():\n    pass\n\nclass C:\n    @property\n    def x(self):\n        return 1\n"))
         self.assertEqual(ranges, {"f": (1, 3), "C": (5, 8), "C.x": (6, 8)})
+
+    def test_a_property_is_shown_by_the_code_that_reads_it(self):
+        ranges = route.symbol_ranges(repository.SourceFile("a.py", (
+            "class C:\n    @property\n    def x(self):\n        return 1\n\n"
+            "    @x.setter\n    def x(self, value):\n        pass\n\n    @x.deleter\n    def x(self):\n        pass\n"
+            "\n    y = property()\n\n    @y.setter\n    def y(self, value):\n        pass\n"
+        )))
+        self.assertEqual(ranges, {"C": (1, 18), "C.x": (2, 4), "C.y": (16, 18)})
 
 
 if __name__ == "__main__":

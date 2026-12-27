@@ -9,7 +9,7 @@
   <script src="{{ url_for('static', path='theme-init.js').include_query_params(v=asset_revision) }}"></script>
   <link rel="stylesheet" href="{{ url_for('static', path='style.css').include_query_params(v=asset_revision) }}">
   <link rel="stylesheet" href="{{ url_for('static', path='theme.css').include_query_params(v=asset_revision) }}">
-  <link id="workspace-redesign" rel="stylesheet" href="{{ url_for('static', path='graph-redesign.css').include_query_params(v=asset_revision) }}"{% if not snapshot %} media="not all"{% endif %}>
+  <link rel="stylesheet" href="{{ url_for('static', path='graph-redesign.css').include_query_params(v=asset_revision) }}">
   <link rel="stylesheet" href="{{ url_for('static', path='markdown.css').include_query_params(v=asset_revision) }}">
   <script src="{{ url_for('static', path='workspace.mjs').include_query_params(v=asset_revision) }}" type="module"></script>
 </head>
@@ -112,23 +112,6 @@
             {% set owner, name = snapshot.repository.split('/', 1) %}
             <h1 id="repository-title" title="{{ snapshot.repository }}"><span class="repository-owner">{{ owner }}/</span>{{ name }}</h1>
             <span class="brand">CodeMap</span>
-          </div>
-          <div class="commit">
-            <span class="commit-static"><span class="commit-label">SHA</span><code>{{ snapshot.sha[:7] }}</code></span>
-            <button class="command copy-sha" type="button" data-sha="{{ snapshot.sha }}" aria-label="Копировать SHA" aria-describedby="short-sha"
-                    title="Копировать полный SHA" hidden>
-              <span class="commit-label" aria-hidden="true">SHA</span>
-              <code id="short-sha">{{ snapshot.sha[:7] }}</code>
-              {{ icon('copy', 'copy-icon') }}
-              {{ icon('check', 'copied-icon') }}
-            </button>
-            <div class="copy-feedback">
-              <p class="copy-status" role="status"></p>
-              <div class="sha-fallback" hidden>
-                <label for="full-sha">Полный SHA</label>
-                <input id="full-sha" value="{{ snapshot.sha }}" readonly>
-              </div>
-            </div>
           </div>
           <details class="repository-switch"{% if message %} open{% endif %}>
             <summary class="command switch-trigger" aria-label="Сменить репозиторий">

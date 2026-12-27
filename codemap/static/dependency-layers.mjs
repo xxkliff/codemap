@@ -67,6 +67,9 @@ export function dependencyLayers(paths, edges) {
   return layers.map((layer) => layer.sort(([a], [b]) => (a < b ? -1 : 1)).flat());
 }
 
+// The same rule as _is_test in guide.py.
+const isTest = (path) => /(^|\/)(tests?|testing)\/|(^|\/)(test_[^/]*|[^/]*_test|conftest|tests?)\.py$/i.test(path);
+
 // Files in the order Python would need them: every dependency comes before its importer.
 // Imports are followed in the order of their first line; cycles are cut where they close.
 export function loadOrder(start, edges) {
@@ -92,7 +95,6 @@ export function loadOrder(start, edges) {
 // Where to start reading: the program's entry file first, then the files it imports, in the order
 // of the import lines (breadth first). Tests are left out; only files reachable from the start get a number.
 export function readingOrder(paths, edges, limit = 12) {
-  const isTest = (path) => /(^|\/)tests?\//.test(path) || /(^|\/)(test_[^/]*|[^/]*_test|conftest)\.py$/.test(path);
   const imports = new Map(paths.map((path) => [path, []]));
   const importers = new Map(paths.map((path) => [path, 0]));
   for (const { source, target, lines } of edges) {
@@ -175,7 +177,7 @@ const NAME_ROLES = [
 
 export function fileRole(path, importers, imports) {
   const name = path.split('/').at(-1);
-  if (/(^|\/)tests?\//.test(path) || /^test_.*\.py$|_test\.py$/.test(name) || name === 'conftest.py') return 'test';
+  if (isTest(path)) return 'test';
   if (importers || !imports) {
     const named = NAME_ROLES.find(([, pattern]) => pattern.test(name));
     if (named) return named[0];

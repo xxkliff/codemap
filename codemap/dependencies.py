@@ -82,6 +82,58 @@ def parsed_symbols(file: SourceFile) -> tuple[Symbol, ...]:
     return tuple(symbols[:MAX_SYMBOLS_PER_FILE])
 
 
+def _outline_entry(node: ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef, after: int) -> str:
+    """Определение одной строкой. У класса, начало которого видно, перечислены только методы ниже строки after."""
+    doc = (ast.get_docstring(node) or "").strip().split("\n")[0][:120]
+    if isinstance(node, ast.ClassDef):
+        head = f"class {node.name}"
+        inside = [item.name for item in node.body
+                  if isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef)) and item.lineno > after]
+        label = "методы"
+    else:
+        # Names only: annotations and defaults may take more room than the code itself.
+        args = node.args
+        names = [item.arg for item in (*args.posonlyargs, *args.args)]
+        names += [f"*{args.vararg.arg}"] if args.vararg else []
+        names += [item.arg for item in args.kwonlyargs]
+        names += [f"**{args.kwarg.arg}"] if args.kwarg else []
+        head = f"def {node.name}({', '.join(names)})"
+        calls = sorted((item for item in ast.walk(node) if isinstance(item, ast.Call)), key=lambda item: item.lineno)
+        inside = [getattr(item.func, "attr", getattr(item.func, "id", "")) for item in calls]
+        label = "вызывает"
+    inside = list(dict.fromkeys(filter(None, inside)))[:12]
+    return f"{node.lineno}: {head}{f' — {doc}' if doc else ''}{f'; {label}: ' + ', '.join(inside) if inside else ''}"
+
+
+def fit_source(source: str, limit: int) -> tuple[str, str]:
+    """Код файла и опись того, что не поместилось; вместе не длиннее limit. Опись пуста, если поместилось всё."""
+    if len(source) <= limit:
+        return source, ""
+    try:
+        tree = ast.parse(source)
+    except (SyntaxError, RecursionError, ValueError):
+        return source[:limit], ""
+
+    def start(size: int) -> str:
+        return source[:size].rpartition("\n")[0] or source[:size]
+
+    def outline(code: str) -> str:
+        last = code.count("\n") + 1
+        hidden = [
+            node for node in tree.body
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
+            and (node.lineno > last or isinstance(node, ast.ClassDef) and (node.end_lineno or 0) > last)
+        ][:MAX_SYMBOLS_PER_FILE]
+        # Many definitions share the room equally, so that none of them disappears.
+        share = limit // 3 // max(len(hidden), 1) - 1
+        return "\n".join(_outline_entry(node, last)[:share] for node in hidden)
+
+    # A short outline leaves room for more code, and then there is less to outline.
+    code = start(limit - len(outline(start(limit - limit // 3))) - 1)
+    rest = outline(code)
+    return code, rest[:limit - len(code)]
+
+
 def clipped_lines(file: SourceFile) -> tuple[list[str], bool]:
     lines = [line[:MAX_LINE_LENGTH] for line in physical_lines(file.text)]
     return lines[:MAX_CODE_LINES], len(lines) > MAX_CODE_LINES

@@ -157,6 +157,21 @@ def initialize(database: Path) -> None:
                 overview TEXT NOT NULL,
                 PRIMARY KEY (repository, sha)
             );
+            CREATE TABLE IF NOT EXISTS model_answer (
+                request_hash TEXT PRIMARY KEY,
+                answer TEXT NOT NULL,
+                repository TEXT NOT NULL DEFAULT ''
+            );
+            CREATE TABLE IF NOT EXISTS model_usage (
+                request TEXT NOT NULL,
+                model TEXT NOT NULL,
+                requests INTEGER NOT NULL,
+                retries INTEGER NOT NULL,
+                input_tokens INTEGER NOT NULL,
+                cached_tokens INTEGER NOT NULL,
+                output_tokens INTEGER NOT NULL,
+                PRIMARY KEY (request, model)
+            );
             CREATE TABLE IF NOT EXISTS app_setting (
                 name TEXT PRIMARY KEY,
                 value TEXT NOT NULL
@@ -171,6 +186,8 @@ def initialize(database: Path) -> None:
         columns = {row[1] for row in connection.execute("PRAGMA table_info(question_history)")}
         if "trace" not in columns:
             connection.execute("ALTER TABLE question_history ADD COLUMN trace TEXT")
+        if "repository" not in {row[1] for row in connection.execute("PRAGMA table_info(model_answer)")}:
+            connection.execute("ALTER TABLE model_answer ADD COLUMN repository TEXT NOT NULL DEFAULT ''")
         version = connection.execute("SELECT version FROM source_chunk_format WHERE id = 1").fetchone()
         if version != (CHUNK_FORMAT,) or connection.execute("SELECT 1 FROM source_chunk LIMIT 1").fetchone() is None:
             connection.execute("DELETE FROM source_chunk")
@@ -233,15 +250,17 @@ def saved_map(database: Path, repository: str, sha: str) -> list[MapGroup] | Non
         return read_map(connection, repository, sha)
 
 
-def save_map(database: Path, repository: str, sha: str, groups: list[MapGroup]) -> list[MapGroup]:
+def save_map(
+    database: Path, repository: str, sha: str, groups: list[MapGroup], *, replace: bool = False,
+) -> list[MapGroup]:
     with closing(connect(database)) as connection, connection:
         connection.execute("BEGIN IMMEDIATE")
         require_snapshot(connection, repository, sha)
-        existing = read_map(connection, repository, sha)
+        existing = None if replace else read_map(connection, repository, sha)
         if existing is not None:
             return existing
         connection.execute(
-            "INSERT INTO repository_map (repository, sha, groups) VALUES (?, ?, ?)",
+            "INSERT OR REPLACE INTO repository_map (repository, sha, groups) VALUES (?, ?, ?)",
             (repository, sha, MAP_GROUPS.dump_json(groups).decode("utf-8")),
         )
         return groups
@@ -292,19 +311,24 @@ def snapshot_paths(database: Path, repository: str, sha: str) -> list[str]:
 
 
 def chunks_for_paths(
-    database: Path, repository: str, sha: str, paths: list[str], per_path: int,
+    database: Path, repository: str, sha: str, paths: list[str], per_path: int, query: str = "",
 ) -> list[SearchChunk]:
+    """До per_path фрагментов каждого файла: сначала подходящие к query, затем начало файла.
+
+    Файлы чередуются: если места не хватит, от каждого останется самое подходящее.
+    """
+    columns = "SELECT rowid, path, start_line, end_line, source FROM source_chunk WHERE path = ?"
     with closing(connect(database)) as connection, connection:
         connection.execute("BEGIN")
         require_snapshot(connection, repository, sha)
-        return [
-            SearchChunk(*row)
-            for path in paths
-            for row in connection.execute("""
-                SELECT rowid, path, start_line, end_line, source
-                FROM source_chunk WHERE path = ? ORDER BY rowid LIMIT ?
-                """, (path, per_path))
-        ]
+        found = []
+        for path in paths:
+            rows = connection.execute(
+                f"{columns} AND source_chunk MATCH ? ORDER BY bm25(source_chunk), rowid LIMIT ?", (path, query, per_path),
+            ).fetchall() if query else []
+            rows += connection.execute(f"{columns} ORDER BY rowid LIMIT ?", (path, per_path))
+            found.append([SearchChunk(*row) for row in dict.fromkeys(rows)][:per_path])
+    return [chunks[place] for place in range(per_path) for chunks in found if place < len(chunks)]
 
 
 def chunks_for_range(
@@ -467,6 +491,51 @@ def save_insight(database: Path, repository: str, sha: str, path: str, insight: 
         )
 
 
+def saved_model_answer(database: Path, request_hash: str) -> str | None:
+    with closing(connect(database)) as connection:
+        row = connection.execute("SELECT answer FROM model_answer WHERE request_hash = ?", (request_hash,)).fetchone()
+        return row[0] if row else None
+
+
+MODEL_ANSWER_LIMIT = 2000
+
+
+def save_model_answers(database: Path, repository: str, answers: dict[str, str]) -> None:
+    with closing(connect(database)) as connection, connection:
+        connection.executemany(
+            "INSERT OR REPLACE INTO model_answer (request_hash, answer, repository) VALUES (?, ?, ?)",
+            [(request_hash, answer, repository) for request_hash, answer in answers.items()],
+        )
+        # A replaced row gets a new rowid, so the smallest ones are the answers written longest ago.
+        connection.execute(
+            "DELETE FROM model_answer WHERE rowid <= (SELECT max(rowid) FROM model_answer) - ?", (MODEL_ANSWER_LIMIT,),
+        )
+
+
+def add_usage(
+    database: Path, request: str, model: str, *, requests: int = 0, retries: int = 0,
+    input_tokens: int = 0, cached_tokens: int = 0, output_tokens: int = 0,
+) -> None:
+    with closing(connect(database)) as connection, connection:
+        connection.execute("""
+            INSERT INTO model_usage (request, model, requests, retries, input_tokens, cached_tokens, output_tokens)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT (request, model) DO UPDATE SET
+                requests = requests + excluded.requests, retries = retries + excluded.retries,
+                input_tokens = input_tokens + excluded.input_tokens, cached_tokens = cached_tokens + excluded.cached_tokens,
+                output_tokens = output_tokens + excluded.output_tokens
+            """, (request, model, requests, retries, input_tokens, cached_tokens, output_tokens))
+
+
+def model_usage(database: Path) -> list[dict]:
+    """Расход токенов по видам запросов и моделям, самые дорогие первыми. input_tokens включает cached_tokens."""
+    with closing(connect(database)) as connection:
+        connection.row_factory = sqlite3.Row
+        return [dict(row) for row in connection.execute(
+            "SELECT * FROM model_usage ORDER BY input_tokens + output_tokens DESC, request, model",
+        )]
+
+
 def saved_graph_overview(database: Path, repository: str, sha: str) -> str | None:
     with closing(connect(database)) as connection, connection:
         connection.execute("BEGIN")
@@ -609,3 +678,11 @@ def delete_archived_snapshot(database: Path, repository: str, sha: str) -> None:
             raise StaleSnapshot
         connection.execute("DELETE FROM question_history WHERE repository = ? AND sha = ?", identity)
         connection.execute("DELETE FROM repository_map WHERE repository = ? AND sha = ?", identity)
+        connection.execute("DELETE FROM file_insight WHERE repository = ? AND sha = ?", identity)
+        connection.execute("DELETE FROM graph_overview WHERE repository = ? AND sha = ?", identity)
+        # Other commits of the repository still use its answers. Rows without a name were written before it was kept.
+        connection.execute("""
+            DELETE FROM model_answer WHERE repository IN (?1, '')
+            AND NOT EXISTS (SELECT 1 FROM snapshot WHERE repository = ?1)
+            AND NOT EXISTS (SELECT 1 FROM snapshot_archive WHERE repository = ?1)
+            """, (repository,))

@@ -84,14 +84,20 @@ class LinkInsightTest(unittest.TestCase):
         self.transport.assert_not_called()
 
     def test_regrouped_blocks_are_explained_again(self):
+        def regroup(description, paths):
+            regrouped = OVERVIEW.model_copy(update={"groups": [
+                overview.FileGroup(name="Запуск", description="Принимает команды.", paths=["pkg/main.py"]),
+                overview.FileGroup(name="Ошибки", description=description, paths=paths),
+            ]})
+            storage.save_graph_overview(self.database, **SNAPSHOT, overview=regrouped.model_dump_json())
+            self.transport.reset_mock()
+            self.get("link", "Запуск", "Ошибки")
+
         self.get("link", "Запуск", "Ошибки")
-        regrouped = OVERVIEW.model_copy(update={"groups": [
-            overview.FileGroup(name="Запуск", description="Принимает команды.", paths=["pkg/main.py"]),
-            overview.FileGroup(name="Ошибки", description="Описывает ошибки.", paths=["pkg/errors.py", "pkg/extra.py"]),
-        ]})
-        storage.save_graph_overview(self.database, **SNAPSHOT, overview=regrouped.model_dump_json())
-        self.transport.reset_mock()
-        self.get("link", "Запуск", "Ошибки")
+        # The added file has no part in the arrow: the model would be sent the very same request.
+        regroup("Описывает ошибки.", ["pkg/errors.py", "pkg/extra.py"])
+        self.transport.assert_not_called()
+        regroup("Описывает ошибки и коды.", ["pkg/errors.py", "pkg/codes.py"])
         self.transport.assert_called_once()
 
     def test_arrow_that_does_not_exist_is_not_sent_to_the_model(self):

@@ -15,43 +15,44 @@ export function detectPythonSymbol(sourceText, startLine, endLine) {
     if (match) {
       const [, indent, kind, name] = match;
       if (kind === 'def' && indent.length > 0) {
-        const owner = findEnclosingClass(lines, lineNo - 1, indent.length);
+        const owner = findEnclosingClass(lines, lineNo - 1);
         return owner ? `${owner}.${name}` : name;
       }
       return name;
     }
   }
 
-  // 2. Otherwise walk upward to find the enclosing function/method or class.
-  const firstNonEmpty = lines.slice(from - 1, to).find((line) => line.trim().length > 0) ?? lines[from - 1] ?? '';
-  const baseIndent = firstNonEmpty.length - firstNonEmpty.trimStart().length;
-  for (let lineNo = from - 1; lineNo >= 1; lineNo -= 1) {
-    const line = lines[lineNo - 1] ?? '';
-    if (!line.trim()) continue;
-    const match = DEF_OR_CLASS.exec(line);
-    if (!match) continue;
-    const [, indent, kind, name] = match;
-    if (indent.length < baseIndent || (indent.length === 0 && from - lineNo <= 25)) {
-      if (kind === 'def' && indent.length > 0) {
-        const owner = findEnclosingClass(lines, lineNo - 1, indent.length);
-        return owner ? `${owner}.${name}` : name;
-      }
-      return name;
-    }
-  }
-  return '';
+  // 2. Otherwise find the function, method or class whose body holds the first selected line.
+  let at = from - 1;
+  while (at > 0 && !lines[at]?.trim()) at -= 1; // an empty line belongs with the code above it
+  const found = enclosing(lines, at);
+  if (!found) return '';
+  const [, , kind, name] = found.match;
+  const owner = kind === 'def' ? findEnclosingClass(lines, found.index) : '';
+  return owner ? `${owner}.${name}` : name;
 }
 
-function findEnclosingClass(lines, beforeLineIndex, methodIndent) {
-  for (let index = beforeLineIndex - 1; index >= 0; index -= 1) {
-    const line = lines[index] ?? '';
-    if (!line.trim()) continue;
+const indentOf = (line) => line.length - line.trimStart().length;
+const CLOSING = /^\s*[)\]}]/;
+
+// The nearest def or class around a line. Any other line that stands further left ends a block, so a function above it is not around.
+function enclosing(lines, index) {
+  let indent = indentOf(lines[index] ?? '');
+  // A closing bracket belongs to the line that opened it, and that line stands at the same place.
+  if (CLOSING.test(lines[index] ?? '')) indent += 1;
+  for (let at = index - 1; at >= 0 && indent > 0; at -= 1) {
+    const line = lines[at];
+    if (!line.trim() || line.trimStart().startsWith('#') || CLOSING.test(line) || indentOf(line) >= indent) continue;
     const match = DEF_OR_CLASS.exec(line);
-    if (match && match[2] === 'class' && match[1].length < methodIndent) {
-      return match[3];
-    }
+    if (match) return { match, index: at };
+    indent = indentOf(line);
   }
-  return '';
+  return null;
+}
+
+function findEnclosingClass(lines, index) {
+  const match = enclosing(lines, index)?.match;
+  return match?.[2] === 'class' ? match[3] : '';
 }
 
 export function formatLineLocation(path, startLine, endLine) {

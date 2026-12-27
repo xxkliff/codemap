@@ -26,7 +26,7 @@ EXTENSIONS = {
 # приложений. У Codex без --disable apps модели доступна, например, почта из аккаунта ChatGPT.
 ASK = {
     "claude": [
-        "-p", "--safe-mode", "--tools", "", "--strict-mcp-config", "--no-session-persistence",
+        "-p", "--output-format", "json", "--safe-mode", "--tools", "", "--strict-mcp-config", "--no-session-persistence",
         "--system-prompt", "Выполни инструкцию и верни только json-объект.",
     ],
     "codex": [
@@ -108,11 +108,19 @@ def selected(name: str) -> tuple[dict, str] | None:
     return model, effort if effort in model["efforts"] else model["effort"]
 
 
-def command(name: str) -> list[str]:
+def effort_for(name: str, light: bool) -> str:
+    """Выбранный effort; для лёгкого запроса low, если модель его умеет. Пустая строка: уровень решает сама программа."""
+    choice = selected(name)
+    if choice is None:
+        return ""
+    return "low" if light and "low" in choice[0]["efforts"] else choice[1]
+
+
+def command(name: str, light: bool = False) -> list[str]:
     choice = selected(name)
     if choice is None:
         return ASK[name]
-    model, effort = choice
+    model, effort = choice[0], effort_for(name, light)
     level = ["--effort", effort] if name == "claude" else ["-c", f"model_reasoning_effort={effort}"]
     return [ASK[name][0], "--model", model["id"], *level, *ASK[name][1:]]
 
@@ -207,18 +215,40 @@ def close() -> None:
             stop(_logins.popitem()[1])
 
 
-def ask(name: str, text: str, timeout: int) -> str:
+def claude_result(output: str) -> tuple[str, dict[str, int]]:
+    """Текст ответа и расход из JSON, в котором отвечает Claude Code. Другой вывод возвращается как есть."""
+    try:
+        data = json.loads(output)
+        text = str(data["result"])
+    except (ValueError, KeyError, TypeError):
+        return output, {}
+    try:
+        usage = data["usage"]
+        cached = usage["cache_read_input_tokens"]
+        return text, {
+            "input_tokens": usage["input_tokens"] + usage["cache_creation_input_tokens"] + cached,
+            "cached_tokens": cached, "output_tokens": usage["output_tokens"],
+        }
+    except (KeyError, TypeError):
+        return text, {}  # the answer matters more than its cost
+
+
+def ask(name: str, text: str, timeout: int, light: bool = False) -> tuple[str, dict[str, int]]:
+    """Ответ и расход токенов. Codex не сообщает расход в обычном выводе, для него он пустой."""
     program = find(name)
     if program is None:
         raise SubscriptionError(f"{PROGRAMS[name]} не установлена на этом компьютере.")
     try:
-        code, output, errors = run(program, command(name), text=text, timeout=timeout)
+        code, output, errors = run(program, command(name, light), text=text, timeout=timeout)
     except subprocess.TimeoutExpired as error:
         raise SubscriptionError(f"{TITLES[name]} не ответил за {timeout} с. Повторите запрос.") from error
     except OSError as error:
         raise SubscriptionError(f"Не удалось запустить {PROGRAMS[name]}.") from error
+    usage: dict[str, int] = {}
+    if name == "claude":
+        output, usage = claude_result(output)
     if code:
         lines = (output.strip() or errors.strip()).splitlines()
         reason = lines[-1][:300] if lines else f"код {code}"
         raise SubscriptionError(f"{TITLES[name]} не ответил: {reason}. Проверьте вход и лимит в меню «Модель».")
-    return output
+    return output, usage
