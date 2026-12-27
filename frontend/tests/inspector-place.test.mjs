@@ -40,10 +40,10 @@ test('a broken saved value or blocked storage falls back to the bottom', () => {
 test('two copies of the module share one store', async () => {
   const first = await import('../../codemap/static/inspector-place.mjs?copy=1');
   const second = await import('../../codemap/static/inspector-place.mjs?copy=2');
-  first.setPlace('right');
+  first.togglePlace();
   assert.equal(second.getPlace(), 'right');
   const heard = [];
   second.subscribePlace((place) => heard.push(place));
-  first.setPlace('bottom');
+  first.togglePlace();
   assert.deepEqual(heard, ['bottom']);
 });

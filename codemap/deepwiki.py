@@ -7,7 +7,8 @@ import json
 import os
 import re
 from dataclasses import dataclass
-from urllib.error import HTTPError, URLError
+from http.client import HTTPException
+from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 DEFAULT_URL = "https://mcp.deepwiki.com/mcp"
@@ -17,6 +18,7 @@ NOT_INDEXED = "Repository not found"
 PROTOCOL_VERSION = "2025-03-26"
 REPOSITORY = re.compile(r"^[\w.-]+/[\w.-]+$")
 SEARCH_LINK = re.compile(r"https://deepwiki\.com/search/\S+")
+FENCED = re.compile(r"(^[ \t]*```.*?(?:^[ \t]*```[ \t]*$|\Z))", re.M | re.S)
 SEE_ALSO = re.compile(r"\n*Wiki pages you might want to explore:.*", re.S)
 SEARCH_LINE = re.compile(r"\n*View this search on DeepWiki:.*", re.S)
 
@@ -48,7 +50,7 @@ def post(url: str, payload: dict, timeout: float, session: str | None = None) ->
             return response.read().decode("utf-8", "replace"), response.headers.get("Mcp-Session-Id")
     except HTTPError as error:
         raise DeepWikiUnavailable(f"DeepWiki ответил ошибкой {error.code}. Повторите запрос позже.") from error
-    except (URLError, TimeoutError, OSError) as error:
+    except (OSError, HTTPException) as error:
         raise DeepWikiUnavailable("Не удалось связаться с DeepWiki. Проверьте подключение к интернету.") from error
 
 
@@ -82,7 +84,9 @@ def clean(text: str) -> tuple[str, str | None]:
     """Убирает служебные хвосты DeepWiki и возвращает чистый текст и ссылку на этот поиск."""
     link = SEARCH_LINK.search(text)
     text = SEARCH_LINE.sub("", SEE_ALSO.sub("", text))
-    text = re.sub(r"^#+\s*", "", text, flags=re.M)
+    # Outside code blocks "#" is a heading, inside them it is a comment.
+    parts = FENCED.split(text)
+    text = "".join(part if index % 2 else re.sub(r"^#+\s*", "", part, flags=re.M) for index, part in enumerate(parts))
     return text.strip(), link.group(0).rstrip(".,)") if link else None
 
 
@@ -92,7 +96,7 @@ def canonical_name(repository: str, timeout: float = 10) -> str:
     try:
         with urlopen(Request(GITHUB_API + repository, headers=headers), timeout=timeout) as response:
             name = json.load(response).get("full_name")
-    except (OSError, ValueError, AttributeError):
+    except (OSError, HTTPException, ValueError, AttributeError):
         return repository
     return name if isinstance(name, str) and name.lower() == repository.lower() else repository
 

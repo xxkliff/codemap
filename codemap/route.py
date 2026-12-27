@@ -68,8 +68,14 @@ def symbol_ranges(file: SourceFile) -> dict[str, tuple[int, int]]:
             add(node.name, node)
             if isinstance(node, ast.ClassDef):
                 for item in node.body:
-                    if isinstance(item, functions):
-                        add(f"{node.name}.{item.name}", item)
+                    if not isinstance(item, functions):
+                        continue
+                    name = f"{node.name}.{item.name}"
+                    # A setter has the name of its property; the code people look for is the one that reads it.
+                    writes = any(isinstance(mark, ast.Attribute) and mark.attr in {"setter", "deleter"}
+                                 for mark in item.decorator_list)
+                    if not (writes and name in ranges):
+                        add(name, item)
     return ranges
 
 

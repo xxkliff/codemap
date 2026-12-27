@@ -1,13 +1,12 @@
 import { plural } from '../../codemap/static/dependency-layers.mjs';
 
-export function AppShell({ snapshot, mobileView, center, graphTheme, treeOpen, header, statusbar, children }) {
+export function AppShell({ snapshot, mobileView, center, graphTheme, header, statusbar, children }) {
   return (
     <main
       className={`workspace${snapshot ? '' : ' workspace-empty'}`}
       data-mobile-view={mobileView}
       data-center-view={center}
       data-graph-theme={graphTheme}
-      data-tree-collapsed={Boolean(snapshot) && !treeOpen ? 'true' : undefined}
     >
       {header}
       {children}

@@ -1,5 +1,6 @@
 import json
 import os
+import re
 import subprocess
 import unittest
 from io import BytesIO
@@ -10,7 +11,7 @@ from urllib.error import HTTPError
 
 from fastapi.testclient import TestClient
 
-from codemap import qa
+from codemap import qa, repository, storage
 from codemap.app import create_app
 
 PATH = "src/pipeline.py"
@@ -98,7 +99,14 @@ class PlannedRetrievalTest(unittest.TestCase):
         self.assertIsNotNone(result["answer"])
         self.assertEqual(result["sources"][0]["path"], PATH)
         self.assertEqual(self.calls, ["plan", "answer"])
-        self.assertIn(PATH, self.files_seen)
+        self.assertEqual(self.files_seen, "src/: other.py, pipeline.py")
+
+    def test_a_path_without_its_folder_is_completed_only_when_one_file_fits(self):
+        paths = ["app.py", "a/run.py", "b/run.py", "b/only.py"]
+        for named, expected in (("only.py", "b/only.py"), ("./app.py", "app.py"), ("run.py", "run.py"), ("nly.py", "nly.py")):
+            with self.subTest(named=named):
+                self.assertEqual(qa.full_path(named, paths), expected)
+        self.assertEqual(qa.folder_list(paths), "./: app.py\na/: run.py\nb/: run.py, only.py")
 
     def test_without_planning_the_same_question_finds_nothing(self):
         self.use_model()
@@ -135,9 +143,27 @@ class PlannedRetrievalTest(unittest.TestCase):
         self.assertEqual(response.status_code, 503)
         self.assertIn("Ключ API не принят", response.json()["detail"])
 
-    def test_plan_schema_rejects_extra_and_oversized_fields(self):
-        with self.assertRaises(Exception):
-            qa.ModelPlan.model_validate({"keywords": ["x"] * 9, "paths": []})
+    def test_planned_files_give_the_fragments_the_question_is_about(self):
+        def functions(*names):
+            return "\n\n".join(f"def {name}():\n" + "    pass\n" * 20 for name in names)
+
+        with TemporaryDirectory() as folder:
+            database, identity = Path(folder) / "ranked.sqlite3", ("fixture/ranked", "7" * 40)
+            storage.initialize(database)
+            storage.save_snapshot(database, *identity, [
+                repository.SourceFile("a.py", functions("one", "two", "three", "wanted_redirect")),
+                repository.SourceFile("b.py", functions("four", "five")),
+            ])
+            def names(query):
+                chunks = storage.chunks_for_paths(database, *identity, ["a.py", "b.py"], 2, query)
+                return [re.search(r"def (\w+)", chunk.text)[1] for chunk in chunks if "def " in chunk.text]
+
+            self.assertEqual(names('"redirect"')[:3], ["wanted_redirect", "four", "one"])
+            self.assertEqual(names("")[:2], ["one", "four"])
+
+    def test_plan_schema_cuts_long_lists_and_rejects_extra_fields(self):
+        plan = qa.ModelPlan.model_validate({"keywords": ["x"] * 9, "paths": ["a.py"] * 5})
+        self.assertEqual((len(plan.keywords), len(plan.paths)), (8, 4))
         with self.assertRaises(Exception):
             qa.ModelPlan.model_validate({"keywords": [], "paths": [], "extra": 1})
 

@@ -25,8 +25,6 @@
   --role-middle: #8fcfaa; --role-middle-bg: #254135;
   --role-test: #b9a6dc; --role-test-bg: #392f4b;
   --role-alone: #a3a79d; --role-alone-bg: #2d2f2b;
-  --graph-muted-node-opacity: .78;
-  --graph-muted-edge-opacity: .74;
 }
 
 :root[data-theme='dark'] :is(.copy-feedback:has(.copy-status:not(:empty)), .repository-switch .import-panel) {

@@ -72,14 +72,14 @@ class GraphOverviewTest(unittest.TestCase):
     def test_model_sees_code_without_tests_and_answer_is_checked_against_real_files(self):
         data = self.get().json()
         self.assertTrue(data["available"])
-        sent = self.prompts[0]["files"]
-        self.assertEqual([item["path"] for item in sent], [
-            "pkg/__main__.py", "pkg/analysis.py", "pkg/errors.py", "pkg/report.py",
+        self.assertEqual(self.prompts[0]["files"].split("\n"), [
+            "i | file | imports | imported_by | links | symbols | doc",
+            "pkg/:",
+            "0 | __main__.py | 2 | 0 | 1, 3 | - | Запуск.",
+            "1 | analysis.py | 1 | 2 | 2 | run | -",  # a test imports it too
+            "2 | errors.py | 0 | 2 | - | AppError | -",
+            "3 | report.py | 1 | 1 | 2 | show | -",
         ])
-        errors = sent[2]
-        self.assertEqual((errors["imports"], errors["imported_by"]), (0, 2))
-        self.assertEqual(sent[0]["doc"], "Запуск.")
-        self.assertEqual(sent[0]["links"], [1, 3])
 
         overview = data["overview"]
         roles = {item["path"]: item["role"] for item in overview["files"]}
@@ -94,6 +94,21 @@ class GraphOverviewTest(unittest.TestCase):
         self.assertNotIn("Остальные файлы", groups)
         self.assertEqual(groups["Тесты"], ["tests/test_analysis.py"])
         self.assertEqual(overview["reading_order"], ["pkg/__main__.py", "pkg/analysis.py"])
+
+    def test_a_commit_that_keeps_the_graph_does_not_ask_again_but_a_refused_answer_is_not_remembered(self):
+        self.transport.side_effect = lambda *_, **__: completion({**OVERVIEW, "groups": [{"name": "Нет", "description": "", "files": [40]}]})
+        self.assertEqual(self.get().status_code, 502)
+        self.transport.side_effect = lambda *_, **__: completion(OVERVIEW)
+        first = self.get().json()
+        self.assertTrue(first["available"])
+
+        files = [*FILES[:3], repository.SourceFile("pkg/errors.py", "class AppError(Exception):\n    code = 1\n"), FILES[4]]
+        sha = "6" * 40
+        storage.save_snapshot(self.database, SNAPSHOT["repository"], sha, files)
+        self.transport.reset_mock()
+        again = self.client.get("/map/graph-overview", params={**SNAPSHOT, "sha": sha}).json()
+        self.assertEqual(again, first)
+        self.transport.assert_not_called()
 
     def test_large_project_gets_a_longer_answer_and_files_beyond_the_limit_join_the_blocks(self):
         sha = "7" * 40

@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalS
 import { followLink, requestJson, tabArrow, withQuery } from './api.js';
 import { askAssistant } from './ask.js';
 import { buildAskPrompt, CodeContextMenu, selectionLineRange } from './code-context-menu.jsx';
-import { Fragments, Icon, InspectorIcon } from './icons.jsx';
+import { Fragments, Icon } from './icons.jsx';
 import { isMarkdown, markdownAnchor, MarkdownPreview } from './markdown.jsx';
 import { mountSplitter } from '../../codemap/static/splitter.mjs';
 import { ExecutionFlow } from './flow.jsx';
@@ -11,7 +11,7 @@ import { ProjectRoute } from './route.jsx';
 import { roleMap } from './repo-map.js';
 import { getPlace, subscribePlace, togglePlace } from '../../codemap/static/inspector-place.mjs';
 import { ROLES } from '../../codemap/static/dependency-layers.mjs';
-import { DropdownMenu, MenuActionItem, MenuCheckboxItem, MenuDivider, MenuSection, ModuleCombobox, Tooltip } from './ui.jsx';
+import { DropdownMenu, TitlebarSlot, MenuActionItem, MenuCheckboxItem, MenuDivider, MenuSection, ModuleCombobox, Tooltip } from './ui.jsx';
 
 function FileTree({ directory, snapshot, index, selected, openFile, roles, depth = 0, prefix = '' }) {
   return <ul className="tree" style={{ '--depth': depth }} role="list">
@@ -184,7 +184,7 @@ function FileView({ active, selected, paths, snapshot, index, openFile, showTree
   </section>;
 }
 
-function ImportGraph({ active, urls, graph, retryGraph, openFile, graphDemo = false, onSelectGraphPath }) {
+function ImportGraph({ active, urls, graph, retryGraph, openFile, onSelectGraphPath }) {
   const [module, setModule] = useState(null);
   const [moduleError, setModuleError] = useState('');
   const [helpOpen, setHelpOpen] = useState(false);
@@ -230,7 +230,6 @@ function ImportGraph({ active, urls, graph, retryGraph, openFile, graphDemo = fa
   useEffect(() => {
     if (!module || !data?.nodes.length) return undefined;
     const controller = module.renderImportGraph(view.current, data, (url) => navigation.current(url), {
-      managed: graphDemo,
       onStateChange: (next) => setGraphUi(next),
       onSelectPath: (path) => selectCallback.current?.(path),
     });
@@ -240,7 +239,7 @@ function ImportGraph({ active, urls, graph, retryGraph, openFile, graphDemo = fa
       if (typeof controller === 'function') controller();
       else controller?.destroy?.();
     };
-  }, [module, data, graphDemo]);
+  }, [module, data]);
 
   const error = graph.error || moduleError;
   const pending = graph.pending || (active && !module && !moduleError);
@@ -261,181 +260,135 @@ function ImportGraph({ active, urls, graph, retryGraph, openFile, graphDemo = fa
       <div className="graph-key-slot" />
     </div>
   );
-  const helpBlock = <div className="graph-help" ref={help} onKeyDown={(event) => {
-    if (event.key === 'Escape' && helpOpen) { event.stopPropagation(); setHelpOpen(false); event.currentTarget.querySelector('button').focus(); }
-  }}>
-    <button className="command graph-help-button" type="button" aria-expanded={helpOpen} aria-controls="graph-help-panel" title="Справка" aria-label="Справка"
-      onClick={() => setHelpOpen(!helpOpen)}><Icon name="help" strokeWidth={1.25} /><span>Справка</span></button>
-    <div id="graph-help-panel" className="graph-help-panel" hidden={!helpOpen}>
-      <p>{data?.edges.length ? 'Стрелки ведут к импортируемым файлам. Размер узла показывает его связанность по PageRank.' : 'В снимке нет внутренних импортов.'}</p>
-      <p>Нажмите на файл, чтобы увидеть, с чем он связан. Нажмите на стрелку — покажем код, которым два файла соединены.</p>
-      <p>В «Свободно» нажмите на блок, чтобы раскрыть его; кнопка «Свернуть» на рамке или двойной клик по ней сворачивают обратно. Толщина стрелки между блоками показывает число импортов. Пока блоки свёрнуты, видны только главные связи: остальные появляются при наведении на блок.</p>
-      <p>Блоки можно двигать в любом режиме: у «Схемы» и «Свободно» своё расположение, и каждое запоминается. Названия блоков, роли файлов и группы в «Свободно» определяет ИИ по коду, а не по тому, сколько файлов импортируют модуль. Кнопка со стрелкой возвращает блоки текущего режима на исходные места.</p>
-      <div className="graph-key-slot" />
-    </div>
-  </div>;
-
   return <div ref={view} id="graph-content" className="graph-view center-graph" role="tabpanel"
     aria-labelledby="graph-mode-tab" hidden={!active} tabIndex={0}>
-    {graphDemo ? (
-      <div className="graph-controls" role="toolbar" aria-label="Управление графом" hidden={!data?.nodes.length}>
-        <ModuleCombobox
-          groups={graphUi.groups}
-          selectedPath={graphUi.selectedPath}
-          onSelect={(path) => controllerRef.current?.selectModule(path)}
-          onOpenCode={(path) => controllerRef.current?.openModule(path)}
-          onFilterChange={(text) => controllerRef.current?.setFilterQuery(text)}
-        />
-        <span className="toolbar-divider" aria-hidden="true" />
-        <div className="graph-layout graph-segmented" role="group" aria-label="Режим раскладки">
-          <Tooltip content="Слои зависимостей сверху вниз" side="bottom">
-            <button className="command" type="button" aria-pressed={graphUi.layoutMode === 'scheme'}
-              onClick={() => controllerRef.current?.setLayout('scheme')}>Схема</button>
-          </Tooltip>
-          <Tooltip content="Логические блоки проекта" side="bottom">
-            <button className="command" type="button" aria-pressed={graphUi.layoutMode === 'free'}
-              onClick={() => controllerRef.current?.setLayout('free')}>Свободно</button>
-          </Tooltip>
-        </div>
-        <div className="graph-toolbar-end">
-          <div className="graph-zoom" role="group" aria-label="Масштаб графа">
-            <Tooltip content="Уменьшить масштаб" side="bottom">
-              <button className="command graph-zoom-out" type="button" aria-label="Уменьшить масштаб"
-                onClick={() => controllerRef.current?.zoomBy(0.8)}>
-                <Icon name="minus" strokeWidth={1.5} />
-              </button>
-            </Tooltip>
-            <Tooltip content="Сбросить масштаб к 100%" side="bottom">
-              <button className="command graph-zoom-pct" type="button" aria-label={`Масштаб ${graphUi.zoomPercent}%. Нажмите для сброса к 100%`}
-                onClick={() => controllerRef.current?.setZoom(1)}>
-                {graphUi.zoomPercent}%
-              </button>
-            </Tooltip>
-            <Tooltip content="Увеличить масштаб" side="bottom">
-              <button className="command graph-zoom-in" type="button" aria-label="Увеличить масштаб"
-                onClick={() => controllerRef.current?.zoomBy(1.25)}>
-                <Icon name="plus" strokeWidth={1.5} />
-              </button>
-            </Tooltip>
-          </div>
-          <span className="toolbar-divider" aria-hidden="true" />
-          <Tooltip content="Уместить граф" side="bottom">
-            <button className="command graph-fit" type="button" aria-label="Уместить граф"
-              onClick={() => controllerRef.current?.fit()}>
-              <Icon name="fit" strokeWidth={1.5} /><span className="graph-fit-label">Уместить</span>
+    <div className="graph-controls" role="toolbar" aria-label="Управление графом" hidden={!data?.nodes.length}>
+      <ModuleCombobox
+        groups={graphUi.groups}
+        selectedPath={graphUi.selectedPath}
+        onSelect={(path) => controllerRef.current?.selectModule(path)}
+        onOpenCode={(path) => controllerRef.current?.openModule(path)}
+        onFilterChange={(text) => controllerRef.current?.setFilterQuery(text)}
+      />
+      <span className="toolbar-divider" aria-hidden="true" />
+      <div className="graph-layout graph-segmented" role="group" aria-label="Режим раскладки">
+        <Tooltip content="Слои зависимостей сверху вниз" side="bottom">
+          <button className="command" type="button" aria-pressed={graphUi.layoutMode === 'scheme'}
+            onClick={() => controllerRef.current?.setLayout('scheme')}>Схема</button>
+        </Tooltip>
+        <Tooltip content="Логические блоки проекта" side="bottom">
+          <button className="command" type="button" aria-pressed={graphUi.layoutMode === 'free'}
+            onClick={() => controllerRef.current?.setLayout('free')}>Свободно</button>
+        </Tooltip>
+      </div>
+      <div className="graph-toolbar-end">
+        <div className="graph-zoom" role="group" aria-label="Масштаб графа">
+          <Tooltip content="Уменьшить масштаб" side="bottom">
+            <button className="command graph-zoom-out" type="button" aria-label="Уменьшить масштаб"
+              onClick={() => controllerRef.current?.zoomBy(0.8)}>
+              <Icon name="minus" strokeWidth={1.5} />
             </button>
           </Tooltip>
-          <span className="toolbar-divider" aria-hidden="true" />
-          <DropdownMenu
-            open={viewOpen}
-            onOpenChange={setViewOpen}
-            align="end"
-            minWidth={256}
-            ariaLabel="Настройки отображения графа"
-            trigger={
-              <button className="command graph-view-trigger" type="button" aria-label="Вид и настройки графа">
-                <Icon name="sliders" strokeWidth={1.5} />
-                <span>Вид</span>
-                <Icon name="chevronDown" className="more-chevron" strokeWidth={1.5} />
-              </button>
-            }
-          >
-            <MenuSection title="Отображение">
-              {graphUi.hasReadingOrder && (
-                <MenuCheckboxItem
-                  checked={graphUi.showNumbers}
-                  label="Показывать порядок чтения"
-                  description="Номера модулей от точки входа к зависимостям"
-                  onSelect={(next) => controllerRef.current?.setShowNumbers(next)}
-                />
-              )}
+          <Tooltip content="Сбросить масштаб к 100%" side="bottom">
+            <button className="command graph-zoom-pct" type="button" aria-label={`Масштаб ${graphUi.zoomPercent}%. Нажмите для сброса к 100%`}
+              onClick={() => controllerRef.current?.setZoom(1)}>
+              {graphUi.zoomPercent}%
+            </button>
+          </Tooltip>
+          <Tooltip content="Увеличить масштаб" side="bottom">
+            <button className="command graph-zoom-in" type="button" aria-label="Увеличить масштаб"
+              onClick={() => controllerRef.current?.zoomBy(1.25)}>
+              <Icon name="plus" strokeWidth={1.5} />
+            </button>
+          </Tooltip>
+        </div>
+        <span className="toolbar-divider" aria-hidden="true" />
+        <Tooltip content="Уместить граф" side="bottom">
+          <button className="command graph-fit" type="button" aria-label="Уместить граф"
+            onClick={() => controllerRef.current?.fit()}>
+            <Icon name="fit" strokeWidth={1.5} /><span className="graph-fit-label">Уместить</span>
+          </button>
+        </Tooltip>
+        <span className="toolbar-divider" aria-hidden="true" />
+        <DropdownMenu
+          open={viewOpen}
+          onOpenChange={setViewOpen}
+          align="end"
+          minWidth={256}
+          ariaLabel="Настройки отображения графа"
+          trigger={
+            <button className="command graph-view-trigger" type="button" aria-label="Вид и настройки графа">
+              <Icon name="sliders" strokeWidth={1.5} />
+              <span>Вид</span>
+              <Icon name="chevronDown" className="more-chevron" strokeWidth={1.5} />
+            </button>
+          }
+        >
+          <MenuSection title="Отображение">
+            {graphUi.hasReadingOrder && (
               <MenuCheckboxItem
-                checked={graphUi.showDescriptions}
-                label="Показывать описания модулей"
-                description="Краткая роль или назначение под именем файла"
-                onSelect={(next) => controllerRef.current?.setShowDescriptions(next)}
+                checked={graphUi.showNumbers}
+                label="Показывать порядок чтения"
+                description="Номера модулей от точки входа к зависимостям"
+                onSelect={(next) => controllerRef.current?.setShowNumbers(next)}
               />
-              {graphUi.hasTests && (
-                <MenuCheckboxItem
-                  checked={graphUi.showTests}
-                  label="Отображать тесты"
-                  description="Показывать тестовые файлы на графе"
-                  onSelect={(next) => controllerRef.current?.setShowTests(next)}
-                />
-              )}
-              {graphUi.hasConfigs && (
-                <MenuCheckboxItem
-                  checked={graphUi.showConfigs}
-                  label="Отображать конфигурацию"
-                  description="Файлы настроек и констант"
-                  onSelect={(next) => controllerRef.current?.setShowConfigs(next)}
-                />
-              )}
-            </MenuSection>
-            <MenuDivider />
-            <MenuSection title="Действия">
-              {graphUi.hasBlocks && (
-                <MenuActionItem
-                  icon="layers"
-                  label={graphUi.allBlocksOpen ? 'Свернуть все блоки' : 'Развернуть все блоки'}
-                  onSelect={() => { controllerRef.current?.toggleAllBlocks(); setViewOpen(false); }}
-                />
-              )}
+            )}
+            <MenuCheckboxItem
+              checked={graphUi.showDescriptions}
+              label="Показывать описания модулей"
+              description="Краткая роль или назначение под именем файла"
+              onSelect={(next) => controllerRef.current?.setShowDescriptions(next)}
+            />
+            {graphUi.hasTests && (
+              <MenuCheckboxItem
+                checked={graphUi.showTests}
+                label="Отображать тесты"
+                description="Показывать тестовые файлы на графе"
+                onSelect={(next) => controllerRef.current?.setShowTests(next)}
+              />
+            )}
+            {graphUi.hasConfigs && (
+              <MenuCheckboxItem
+                checked={graphUi.showConfigs}
+                label="Отображать конфигурацию"
+                description="Файлы настроек и констант"
+                onSelect={(next) => controllerRef.current?.setShowConfigs(next)}
+              />
+            )}
+          </MenuSection>
+          <MenuDivider />
+          <MenuSection title="Действия">
+            {graphUi.hasBlocks && (
               <MenuActionItem
-                icon="reset"
-                label="Сбросить расположение"
-                description={graphUi.canReset ? 'Вернуть узлы текущего режима на исходные места' : 'Узлы находятся на исходных местах'}
-                disabled={!graphUi.canReset}
-                onSelect={() => { controllerRef.current?.resetLayout(); setViewOpen(false); }}
+                icon="layers"
+                label={graphUi.allBlocksOpen ? 'Свернуть все блоки' : 'Развернуть все блоки'}
+                onSelect={() => { controllerRef.current?.toggleAllBlocks(); setViewOpen(false); }}
               />
-              <MenuActionItem
-                icon="panel"
-                label={place === 'right' ? 'Инспектор: в правой панели' : 'Инспектор: под графом'}
-                description="Нажмите, чтобы перенести описание выбранного узла"
-                onSelect={() => { togglePlace(); setViewOpen(false); }}
-              />
-              <MenuActionItem
-                icon="help"
-                label="Справка и легенда"
-                active={helpOpen}
-                onSelect={() => { setHelpOpen((current) => !current); setViewOpen(false); }}
-              />
-            </MenuSection>
-          </DropdownMenu>
-        </div>
-        {helpPanel}
+            )}
+            <MenuActionItem
+              icon="reset"
+              label="Сбросить расположение"
+              description={graphUi.canReset ? 'Вернуть узлы текущего режима на исходные места' : 'Узлы находятся на исходных местах'}
+              disabled={!graphUi.canReset}
+              onSelect={() => { controllerRef.current?.resetLayout(); setViewOpen(false); }}
+            />
+            <MenuActionItem
+              icon="panel"
+              label={place === 'right' ? 'Инспектор: в правой панели' : 'Инспектор: под графом'}
+              description="Нажмите, чтобы перенести описание выбранного узла"
+              onSelect={() => { togglePlace(); setViewOpen(false); }}
+            />
+            <MenuActionItem
+              icon="help"
+              label="Справка и легенда"
+              active={helpOpen}
+              onSelect={() => { setHelpOpen((current) => !current); setViewOpen(false); }}
+            />
+          </MenuSection>
+        </DropdownMenu>
       </div>
-    ) : (
-      <form className="graph-controls" hidden={!data?.nodes.length}>
-        <label className="sr-only" htmlFor="graph-query">Найти модуль</label>
-        <input id="graph-query" name="graph-query" type="search" placeholder="Поиск…" autoComplete="off" />
-        <div className="graph-layout" role="group" aria-label="Как показать файлы">
-          <button className="command" type="button" data-layout="scheme" aria-pressed="true" title="Слои: сверху файлы, которые подключают другие, внизу — на что все опираются. Линии с прямыми углами, номера на углах блоков. Блоки можно двигать, линии перестроятся">Схема</button>
-          <button className="command" type="button" data-layout="free" aria-pressed="false" title="Карта блоков: файлы собраны в логические части проекта (их определяет ИИ, без него — по папкам). Нажмите на блок, чтобы узнать о нём; нажмите дважды, чтобы раскрыть">Свободно</button>
-        </div>
-        <button className="command graph-blocks" type="button" title="Раскрыть или свернуть все блоки карты" hidden>Развернуть всё</button>
-        <button className="command graph-order" type="button" aria-pressed="true" title="Номера показывают, в каком порядке удобно читать файлы: сверху вниз">Номера</button>
-        <details className="graph-more">
-          <summary className="command" title="Выбрать файл из списка">Файлы</summary>
-          <div className="graph-more-panel">
-            <label htmlFor="graph-file">Модуль</label><select id="graph-file" name="file" />
-            <button className="command" type="submit">Открыть файл</button>
-          </div>
-        </details>
-        <div className="graph-zoom" role="group" aria-label="Масштаб графа">
-          <button className="command graph-zoom-out" type="button" aria-label="Уменьшить"><Icon name="minus" /></button>
-          <button className="command graph-zoom-in" type="button" aria-label="Увеличить"><Icon name="plus" /></button>
-          <button className="command graph-fit" type="button">Уместить</button>
-          <button className="command graph-reset" type="button" title="Вернуть блоки в исходное положение (только в этом режиме отображения)" aria-label="Вернуть блоки в исходное положение"><Icon name="reset" /></button>
-        </div>
-        <button className="command graph-inspector" type="button" onClick={togglePlace}
-          title={place === 'right' ? 'Инспектор сейчас в правой панели. Нажмите, чтобы вернуть его вниз' : 'Инспектор сейчас под графом. Нажмите, чтобы перенести его в правую панель'}
-          aria-label={`Инспектор: ${place === 'right' ? 'в правой панели' : 'снизу'}. ${place === 'right' ? 'Вернуть вниз' : 'Перенести в правую панель'}`}>
-          <InspectorIcon place={place} />
-        </button>
-        {helpBlock}
-      </form>
-    )}
+      {helpPanel}
+    </div>
     <div className="graph-feedback">
       <p className="loading graph-status" role="status">{pending ? 'Загружаем граф…' : data && !data.nodes.length ? 'В снимке нет Python-файлов.' : ''}</p>
       {error && <><p className="error graph-error" role="alert">{error}</p>
@@ -446,10 +399,10 @@ function ImportGraph({ active, urls, graph, retryGraph, openFile, graphDemo = fa
   </div>;
 }
 
-export const centerModes = ['overview', 'route', 'code', 'graph', 'flow'];
+const centerModes = ['overview', 'route', 'code', 'graph', 'flow'];
 const centerLabels = { overview: 'Обзор', route: 'Маршрут', code: 'Код', graph: 'Граф', flow: 'Ход выполнения' };
 
-export function Workbench({ view, snapshot, center, selectCenter, openFile, showTree, source, error, graphDemo = false, treeOpen = true, onGraphStats, graphSelectedPath = '', onSelectGraphPath, onGraphRoles }) {
+export function Workbench({ view, snapshot, center, selectCenter, openFile, showTree, source, error, onGraphStats, graphSelectedPath = '', onSelectGraphPath, onGraphRoles }) {
   const tree = useRef(null);
   const [graph, setGraph] = useState({ data: null, error: '', pending: true });
   const [attempt, setAttempt] = useState(0);
@@ -478,7 +431,7 @@ export function Workbench({ view, snapshot, center, selectCenter, openFile, show
     if (!handle.current || !workspace) return;
     const rem = () => parseFloat(getComputedStyle(document.documentElement).fontSize);
     const splitter = mountSplitter(handle.current, {
-      axis: 'x', sign: 1, label: 'Ширина списка файлов', storageKey: 'codemap.tree-width',
+      axis: 'x', sign: 1, label: 'Ширина списка файлов', storageKey: 'codemap.tree-width', doubleClickFolds: true,
       minimum: () => Math.round(10 * rem()),
       maximum: () => Math.floor(Math.min(40 * rem(), innerWidth * .5)),
       current: () => Math.round(nav.getBoundingClientRect().width),
@@ -502,14 +455,14 @@ export function Workbench({ view, snapshot, center, selectCenter, openFile, show
   }, []);
 
   return <div className="workbench">
-    <nav ref={tree} className="file-browser" aria-labelledby="files-title" hidden={graphDemo && !treeOpen}>
+    <nav ref={tree} className="file-browser" aria-labelledby="files-title">
       <div ref={handle} className="tree-resize" />
       <div className="pane-heading tree-heading"><h2 id="files-title">Файлы</h2><span className="file-count" title="Всего файлов">{view.snapshot.paths.length}</span></div>
       <div className="tree-scroll"><FileTree directory={view.tree} snapshot={snapshot} index={view.urls.index}
         selected={center === 'graph' && graphSelectedPath ? graphSelectedPath : view.selected?.path} openFile={openFile} roles={roles} /></div>
     </nav>
     <div className="center-view">
-      <header className="pane-heading center-view-bar">
+      <TitlebarSlot id="titlebar-center-tabs">
         <div className="center-view-tabs" role="tablist" aria-label="Режим просмотра исходников"
           onKeyDown={(event) => tabArrow(event, centerModes, center, selectCenter)}>
           {centerModes.map((mode) => <button className="command center-view-tab" id={`${mode}-mode-tab`} key={mode} type="button" role="tab"
@@ -517,7 +470,7 @@ export function Workbench({ view, snapshot, center, selectCenter, openFile, show
             onClick={() => selectCenter(mode)}>{centerLabels[mode]}</button>)}
         </div>
         {error && <p className="error" role="alert">{error}</p>}
-      </header>
+      </TitlebarSlot>
       <Overview active={center === 'overview'} {...{ snapshot, urls: view.urls, graph: graph.data, roles, selectCenter, openFile }}
         paths={view.snapshot.paths} />
       <ProjectRoute active={center === 'route'} {...{ snapshot, urls: view.urls, openFile, selectCenter }} />
@@ -525,7 +478,7 @@ export function Workbench({ view, snapshot, center, selectCenter, openFile, show
         <FileView active={center === 'code'} selected={view.selected} paths={view.snapshot.paths} index={view.urls.index}
           {...{ snapshot, openFile, showTree, source }} />
       </div>
-      <ImportGraph active={center === 'graph'} urls={view.urls} {...{ graph, openFile, graphDemo, onSelectGraphPath }} retryGraph={() => setAttempt(attempt + 1)} />
+      <ImportGraph active={center === 'graph'} urls={view.urls} {...{ graph, openFile, onSelectGraphPath }} retryGraph={() => setAttempt(attempt + 1)} />
       <ExecutionFlow active={center === 'flow'} {...{ snapshot, urls: view.urls, openFile }} />
     </div>
   </div>;

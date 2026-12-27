@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { dependencyLayers, layoutNumbers, readingOrder } from '../../codemap/static/dependency-layers.mjs';
-import { badgeImage, bendsAsSegments, clonePositions, distanceToPolyline, folderLabel, positionOf, routeEdges } from '../../codemap/static/graph-layout.mjs';
+import { bendsAsSegments, distanceToPolyline, folderLabel, positionOf, routeEdges } from '../../codemap/static/graph-layout.mjs';
 
 const edge = (source, target, line = 1) => ({ source, target, lines: [line], names: ['x'], uses: [] });
 const paths = [
@@ -72,12 +72,6 @@ test('a click is measured against every piece of a broken line', () => {
   assert.ok(distanceToPolyline({ x: 60, y: 40 }, line) > 30);
 });
 
-test('the number badge is an image that carries the number', () => {
-  const uri = badgeImage(7, '#111', '#fff');
-  assert.ok(uri.startsWith('data:image/svg+xml'));
-  assert.ok(decodeURIComponent(uri).includes('>7</text>'));
-});
-
 test('blocks standing one under the other are joined by a straight line, not by a small step', () => {
   const boxes = new Map([
     ['top', { x: 0, y: 0, w: 180, h: 56 }], ['low', { x: 20, y: 108, w: 180, h: 56 }], ['low2', { x: -30, y: 216, w: 180, h: 56 }],
@@ -103,12 +97,8 @@ test('no arrow of the sample project has a step shorter than a block width', () 
   }
 });
 
-test('a view keeps its own copy of the positions, so moving a block cannot change another view', () => {
+test('moving a block cannot change the saved positions', () => {
   const layers = new Map([['a.py', { x: 0, y: 0 }], ['b.py', { x: 236, y: 108 }]]);
-  const free = clonePositions(layers);
-  free.get('a.py').x = 900; // what a drag does to the object Cytoscape was given
-  assert.deepEqual(layers.get('a.py'), { x: 0, y: 0 });
-
   const handedOver = positionOf(layers, 'b.py');
   handedOver.x = -5;
   handedOver.y = -5;

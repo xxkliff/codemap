@@ -42,12 +42,6 @@ def draw_icon(size: int = 64):
     return image.resize((size, size), Image.LANCZOS)
 
 
-def save_icon_file(path: Path) -> None:
-    """Файл .ico для самого CodeMap.exe (значок в проводнике и на панели задач)."""
-    sizes = (16, 24, 32, 48, 64, 128, 256)
-    draw_icon(256).save(path, format="ICO", sizes=[(item, item) for item in sizes])
-
-
 def running_url(data_dir: Path) -> str | None:
     """Адрес уже запущенного CodeMap, чтобы второй запуск открыл его, а не создавал второй сервер."""
     try:

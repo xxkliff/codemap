@@ -4,13 +4,15 @@
 подключают многие, но основой проекта он от этого не становится.
 """
 import ast
-import re
 from collections import Counter
+from pathlib import PurePosixPath
 
-from pydantic import BaseModel
+from pydantic import BaseModel, field_validator
 
 from codemap import dependencies, qa
+from codemap.guide import _is_test
 from codemap.repository import SourceFile
+from codemap.storage import physical_lines
 
 # Модель получает не больше стольких файлов (самые подключаемые); остальные попадают в общую группу.
 AI_FILE_LIMIT = 150
@@ -19,7 +21,6 @@ BLOCK_LIMIT = 30
 FOLDER_BLOCK = 5  # папка с меньшим числом файлов своего блока не получает
 TESTS_GROUP = "Тесты"
 OTHER_GROUP = "Остальные файлы"
-TEST_PATH = re.compile(r"(^|/)tests?/|(^|/)(test_[^/]*|[^/]*_test|conftest)\.py$")
 
 
 class FileRole(BaseModel):
@@ -44,9 +45,21 @@ class GraphOverview(BaseModel):
     groups: list[FileGroup]
     reading_order: list[str]
 
+    @field_validator("groups")
+    @classmethod
+    def join_namesakes(cls, groups: list[FileGroup]) -> list[FileGroup]:
+        """Блок ищут по названию, поэтому два блока с одним названием становятся одним."""
+        joined: dict[str, FileGroup] = {}
+        for group in groups:
+            if first := joined.get(group.name):
+                joined[group.name] = first.model_copy(update={"paths": list(dict.fromkeys(first.paths + group.paths))})
+            else:
+                joined[group.name] = group
+        return list(joined.values())
+
 
 def is_test(path: str) -> bool:
-    return bool(TEST_PATH.search(path))
+    return _is_test(PurePosixPath(path))
 
 
 def module_doc(file: SourceFile) -> str:
@@ -114,7 +127,7 @@ def split_large(groups: list[FileGroup]) -> list[FileGroup]:
         for folder in sorted(big):
             short = folder.rpartition("/")[2]
             label = (short if last[short] == 1 else folder) or "корень"
-            about = f"Часть блока «{group.name}»: файлы папки {folder or 'в корне проекта'}."
+            about = f"Часть блока «{group.name}»: {f'файлы папки {folder}' if folder else 'файлы в корне проекта'}."
             result.append(FileGroup(name=f"{group.name} · {label}", description=about, paths=big[folder]))
     return result
 
@@ -238,7 +251,7 @@ def describe_link(
     titles = {item.path: item.name for item in overview.files}
     def used_in(edge: dependencies.ImportEdge) -> list[str]:
         # Without the calling lines the model guesses what one block hands to the other.
-        lines = files[edge.source].text.splitlines()
+        lines = physical_lines(files[edge.source].text)
         return [lines[use.line - 1].strip() for use in edge.uses[:LINK_LINE_LIMIT] if use.line <= len(lines)]
 
     imports = [
