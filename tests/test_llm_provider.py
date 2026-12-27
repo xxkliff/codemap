@@ -133,11 +133,10 @@ class SwitchableModelTest(unittest.TestCase):
                 self.assertTrue(any("code" in prompt for prompt in self.prompts))
 
     def test_every_feature_works_on_a_subscription(self):
-        def ask(name, text, timeout, light):
+        def ask(name, text, timeout):
             names.append(name)
             prompt = json.loads(text.rsplit("\nДанные: ", 1)[1])
-            self.assertIs(light, "files" in prompt)  # only planning goes at the low effort
-            return f"```json\n{self.result(prompt)}\n```", {"input_tokens": 10, "output_tokens": 2}
+            return f"```json\n{self.result(prompt)}\n```"
 
         with patch("codemap.subscription.find", return_value="program"), \
                 patch("codemap.subscription.signed_in", return_value=True), patch("codemap.subscription.ask", ask):
@@ -152,30 +151,6 @@ class SwitchableModelTest(unittest.TestCase):
                     self.assertEqual(self.insight().json()["insight"]["title"], "Ошибки")
                     self.assertEqual(names, [name] * 3)  # planning, the answer, the file description
                     self.assertEqual(self.endpoints, [])
-        usage = self.client.get("/llm/usage").json()
-        plan = next(row for row in usage if row["request"] == "План поиска" and row["model"].startswith("claude"))
-        self.assertEqual(plan["model"], "claude-sonnet-5-5 (low)")
-        answer = next(row for row in usage if row["request"] == "Ответ на вопрос" and row["model"].startswith("claude"))
-        self.assertEqual(answer["model"], "claude-sonnet-5-5 (high)")
-        self.assertEqual((plan["requests"], plan["input_tokens"], plan["output_tokens"]), (1, 10, 2))
-
-    def test_tokens_are_counted_with_retries_and_strange_reports_do_no_harm(self):
-        good = {"choices": [{"message": {"content": json.dumps(INSIGHT)}}]}
-        bodies = [
-            {"choices": [{"message": {"content": "not json"}}], "usage": {"prompt_tokens": 100, "completion_tokens": 5}},
-            {**good, "usage": {"prompt_tokens": 100, "completion_tokens": 20, "prompt_tokens_details": {"cached_tokens": 60}}},
-            {**good, "usage": {"prompt_tokens": None, "completion_tokens": "20", "prompt_tokens_details": None}},
-        ]
-        self.switch("cloud")
-        self.transport.side_effect = lambda *_, **__: BytesIO(json.dumps(bodies.pop(0)).encode())
-        for path in ("pkg/errors.py", "pkg/main.py"):
-            data = self.client.get("/map/file-insight", params={**SNAPSHOT, "path": path}).json()
-            self.assertEqual(data["insight"]["title"], "Ошибки")
-        row, = self.client.get("/llm/usage").json()
-        self.assertEqual(row, {
-            "request": "Объяснение файла", "model": "deepseek-flash", "requests": 3, "retries": 1,
-            "input_tokens": 200, "cached_tokens": 60, "output_tokens": 25,
-        })
 
     def test_subscription_failure_is_shown_to_the_user(self):
         self.switch("claude")

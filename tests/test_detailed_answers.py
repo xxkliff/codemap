@@ -9,7 +9,7 @@ from unittest.mock import patch
 from fastapi.testclient import TestClient
 
 from codemap import qa, repository, storage
-from codemap.app import create_app, merge_overlaps, verified_sources
+from codemap.app import create_app, verified_sources
 
 SNAPSHOT = {"repository": "fixture/detailed", "sha": "5" * 40}
 FILES = [
@@ -86,58 +86,12 @@ class DetailedAnswersTest(unittest.TestCase):
         self.assertIsNotNone(result["answer"])
         self.assertTrue(result["sources"])
 
-    def test_extra_citations_are_all_checked_and_leave_no_marks(self):
-        chunk = storage.SearchChunk(7, "pkg/main.py", 1, 20, "x")
-        good = [{"chunk_id": 7, "start_line": line, "end_line": line} for line in range(1, 11)]
-        text = "Ответ" + "".join(f" [7, {line}-{line}]" for line in range(1, 11)) + "."
-        answer = qa.ModelAnswer.model_validate({"answer": text, "citations": good})
-        self.assertEqual(len(verified_sources(answer.citations, {7: chunk})), 10)
-        self.assertEqual(qa.answer_text(answer.answer, answer.citations), "Ответ.")
-        wrong = qa.ModelAnswer.model_validate({"answer": text, "citations": [*good, {"chunk_id": 8, "start_line": 1, "end_line": 1}]})
-        self.assertEqual(verified_sources(wrong.citations, {7: chunk}), [])
-
-    def test_extra_items_of_other_answers_are_dropped(self):
-        for model, example, name, limit in (
-            (qa.ModelBlockInsight, qa.BLOCK_EXAMPLE, "tasks", 5), (qa.ModelLinkInsight, qa.EDGE_EXAMPLE, "items", 6),
-            (qa.ModelRoutePlan, qa.ROUTE_PLAN_EXAMPLE, "steps", 12), (qa.ModelRouteText, qa.ROUTE_TEXT_EXAMPLE, "takeaways", 5),
-            (qa.ModelGraphOverview, qa.GRAPH_EXAMPLE, "reading_order", 12),
-        ):
-            with self.subTest(model.__name__):
-                result = model.model_validate({**example, name: example[name][:1] * 20})
-                self.assertEqual(len(getattr(result, name)), limit)
-                with self.assertRaises(ValueError):
-                    model.model_validate({**example, name: "не список"})
-
     def test_short_style_returns_to_the_old_prompt_without_history_or_links(self):
         with patch.dict(os.environ, {"CODEMAP_ANSWER_STYLE": "short"}):
             self.ask("Что делает main?")
         self.assertNotIn("пронумерованных шагов", self.system[0])
         self.assertNotIn("history", self.answers[0])
         self.assertNotIn("links", self.answers[0])
-
-    def test_code_is_sent_as_numbered_lines(self):
-        self.ask("Что делает main?")
-        parsers = next(chunk for chunk in self.answers[0]["chunks"] if chunk["path"] == "pkg/parsers.py")
-        self.assertEqual(parsers["lines"], "1: def parse_file(path):\n2:     return open(path).read()")
-
-    def test_overlapping_windows_become_one_fragment_and_a_citation_across_them_is_accepted(self):
-        def window(id, path, start, end):
-            return storage.SearchChunk(id, path, start, end, "\n".join(f"{path} {n}" for n in range(start, end + 1)))
-
-        merged = merge_overlaps([
-            window(3, "a.py", 25, 60), window(9, "b.py", 1, 5), window(2, "a.py", 1, 36), window(4, "a.py", 61, 70),
-            window(5, "a.py", 30, 40),
-        ])
-        self.assertEqual(merged, [window(3, "a.py", 1, 60), window(9, "b.py", 1, 5), window(4, "a.py", 61, 70)])
-        across = qa.ModelCitation(chunk_id=3, start_line=20, end_line=50)
-        self.assertEqual(len(verified_sources([across], {chunk.id: chunk for chunk in merged})), 1)
-
-    def test_schema_loses_generated_titles_but_keeps_fields_named_title(self):
-        schema = qa.compact_schema(qa.ModelInsight)
-        self.assertIn("title", schema["properties"])
-        self.assertIn("title", schema["required"])
-        self.assertNotIn("title", schema)
-        self.assertNotIn("title", schema["properties"]["title"])
 
     def test_repair_trims_partial_overlap_but_never_accepts_foreign_lines(self):
         chunk = storage.SearchChunk(1, "a.py", 10, 20, "x")

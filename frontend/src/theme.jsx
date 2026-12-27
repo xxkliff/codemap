@@ -34,7 +34,7 @@ export function currentGraphTheme() {
   return saved === '70d3ef8' ? '70d3ef8' : 'zed';
 }
 
-function rememberGraphTheme(value) {
+export function rememberGraphTheme(value) {
   const normalized = value === '70d3ef8' ? '70d3ef8' : 'zed';
   document.documentElement.dataset.graphTheme = normalized;
   document.cookie = `codemap-graph-theme=${normalized}; path=/; max-age=31536000; samesite=lax`;

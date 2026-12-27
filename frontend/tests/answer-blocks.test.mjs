@@ -9,7 +9,8 @@ const { outputFiles } = await build({
     contents: `
       import { createElement } from 'react';
       import { renderToStaticMarkup } from 'react-dom/server';
-      import { HistoryEntries } from './src/discovery.jsx';
+      import { parseAnswerBlocks, HistoryEntries } from './src/discovery.jsx';
+      export { parseAnswerBlocks };
       export const renderHistory = (props) => renderToStaticMarkup(createElement(HistoryEntries, props));
     `,
     resolveDir: fileURLToPath(new URL('../', import.meta.url)),
@@ -22,7 +23,37 @@ const { outputFiles } = await build({
 });
 const compiled = { exports: {} };
 new Function('require', 'module', 'exports', outputFiles[0].text)(createRequire(import.meta.url), compiled, compiled.exports);
-const { renderHistory } = compiled.exports;
+const { parseAnswerBlocks, renderHistory } = compiled.exports;
+
+test('parseAnswerBlocks splits intro prose, numbered list, and trailing paragraph', () => {
+  const text = [
+    'Проверка подписи выполняется в `verify_signature`:',
+    '1. В `signer.py` объявлен `get_signature`.',
+    '2. Там же `verify_signature` вызывает `hmac.compare_digest`.',
+    '',
+    'Конкретное место вызова не найдено.',
+  ].join('\n');
+
+  assert.deepEqual(parseAnswerBlocks(text), [
+    { type: 'paragraph', text: 'Проверка подписи выполняется в `verify_signature`:' },
+    {
+      type: 'ordered',
+      items: [
+        { number: '1', text: 'В `signer.py` объявлен `get_signature`.' },
+        { number: '2', text: 'Там же `verify_signature` вызывает `hmac.compare_digest`.' },
+      ],
+    },
+    { type: 'paragraph', text: 'Конкретное место вызова не найдено.' },
+  ]);
+});
+
+test('parseAnswerBlocks handles bullets, single paragraphs, and empty input', () => {
+  assert.deepEqual(parseAnswerBlocks(''), []);
+  assert.deepEqual(parseAnswerBlocks('Один абзац.'), [{ type: 'paragraph', text: 'Один абзац.' }]);
+  assert.deepEqual(parseAnswerBlocks('- Первый\n• Второй'), [
+    { type: 'unordered', items: [{ text: 'Первый' }, { text: 'Второй' }] },
+  ]);
+});
 
 test('HistoryEntries marks only the matching source citation as active', () => {
   const html = renderHistory({

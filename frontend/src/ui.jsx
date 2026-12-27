@@ -2,13 +2,6 @@ import { cloneElement, isValidElement, useEffect, useId, useLayoutEffect, useMem
 import { createPortal } from 'react-dom';
 import { Icon } from './icons.jsx';
 
-// The tabs of both panels stand in the toolbar, while their state stays in the panel they switch.
-export function TitlebarSlot({ id, children }) {
-  const [slot, setSlot] = useState(null);
-  useLayoutEffect(() => setSlot(document.getElementById(id)), [id]);
-  return slot && createPortal(children, slot);
-}
-
 function portalTarget(el) {
   return el?.closest?.('.workspace') ?? document.querySelector('.workspace') ?? document.body;
 }

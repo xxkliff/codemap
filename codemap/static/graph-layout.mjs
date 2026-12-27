@@ -1,4 +1,4 @@
-// Pure helpers of the import graph: folder names, arrow hit-testing and arrows with right angles.
+// Pure helpers of the import graph: folder names, the number badge, arrow hit-testing and arrows with right angles.
 // They know nothing about the page, so they can be tested without a browser.
 
 export function folderLabel(folder) {
@@ -7,10 +7,22 @@ export function folderLabel(folder) {
   return parts.length > 2 ? `…/${parts.slice(-2).join('/')}` : folder;
 }
 
+// Round badge with the reading number, drawn in a corner of a block.
+// Every view owns its own copy of the block positions: Cytoscape keeps the objects it is given, so a shared one would be moved by a drag.
+export const clonePositions = (positions) => new Map([...positions].map(([id, { x, y }]) => [id, { x, y }]));
 export const positionOf = (positions, id) => {
   const { x, y } = positions.get(id);
   return { x: Math.round(x), y: Math.round(y) };
 };
+
+export function badgeImage(number, fill, ink, size = 22) {
+  const text = String(number);
+  const font = text.length > 2 ? 9 : text.length > 1 ? 11 : 12;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}">`
+    + `<circle cx="${size / 2}" cy="${size / 2}" r="${size / 2 - 1}" fill="${fill}" stroke="${ink}" stroke-width="1.5"/>`
+    + `<text x="50%" y="50%" dy=".35em" text-anchor="middle" font-family="sans-serif" font-weight="700" font-size="${font}" fill="${ink}">${text}</text></svg>`;
+  return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
+}
 
 const escapeXml = (value) => String(value)
   .replaceAll('&', '&amp;')

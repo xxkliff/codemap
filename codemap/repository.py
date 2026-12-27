@@ -1,4 +1,3 @@
-import logging
 import os
 import re
 import shutil
@@ -164,6 +163,7 @@ def read_sources(directory: Path, sha: str) -> list[SourceFile]:
     tree = run_git(["ls-tree", "-r", "-l", "-z", sha], directory=directory)
     selected = []
     total_bytes = 0
+    has_python = False
     for record in tree.split(b"\0"):
         if not record:
             continue
@@ -181,12 +181,16 @@ def read_sources(directory: Path, sha: str) -> list[SourceFile]:
             raise ImportFailure("В репозитории есть имя исходного файла вне UTF-8.", 422) from error
         size = int(raw_size)
         total_bytes += size
+        has_python |= path.suffix.lower() == ".py"
         selected.append((name, object_id, size))
         if len(selected) > MAX_FILES:
             raise ImportFailure(f"Слишком много файлов. Предел импорта — {MAX_FILES} файлов.", 413)
         if total_bytes > MAX_BYTES:
             limit = f"{MAX_BYTES / 1_000_000:g} МБ" if MAX_BYTES >= 1_000_000 else f"{MAX_BYTES} байт"
             raise ImportFailure(f"Слишком много текста. Предел импорта — {limit}.", 413)
+
+    if not has_python:
+        raise ImportFailure("В основной ветке не найдено файлов .py. Выберите Python-репозиторий.", 422)
 
     object_ids = b"".join(object_id + b"\n" for _, object_id, _ in selected)
     blobs = BytesIO(run_git(["cat-file", "--batch"], directory=directory, input_data=object_ids))
@@ -206,16 +210,12 @@ def read_sources(directory: Path, sha: str) -> list[SourceFile]:
             text = raw.decode(encoding)
             if "\0" in text:
                 raise ValueError("null byte")
-        except (ValueError, LookupError, SyntaxError):
-            # One damaged file, often a test sample, must not close the whole repository.
-            logging.getLogger(__name__).warning("Файл %s пропущен: его не удалось прочитать как текст.", path)
-            continue
+        except (ValueError, LookupError, SyntaxError) as error:
+            raise ImportFailure(f"Не удалось прочитать {path} как текстовый файл.", 422) from error
         if text:
             normalized = text.replace("\r\n", "\n").replace("\r", "\n")
             total_lines += normalized.count("\n") + (not normalized.endswith("\n"))
         if total_lines > MAX_LINES:
             raise ImportFailure(f"Слишком много текста. Предел импорта — {MAX_LINES} строк.", 413)
         sources.append(SourceFile(path, text))
-    if not any(source.path.lower().endswith(".py") for source in sources):
-        raise ImportFailure("В основной ветке не найдено файлов .py. Выберите Python-репозиторий.", 422)
     return sources

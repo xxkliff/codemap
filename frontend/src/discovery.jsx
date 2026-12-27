@@ -260,12 +260,92 @@ function InlineCode({ text }) {
   ));
 }
 
+export function parseAnswerBlocks(text) {
+  if (!text) return [];
+  const blocks = [];
+  for (const chunk of String(text).split(/\n\s*\n+/)) {
+    const lines = chunk.split('\n').map((line) => line.trimEnd()).filter((line) => line.trim().length > 0);
+    if (!lines.length) continue;
+
+    let prose = [];
+    let list = null;
+    const flushProse = () => {
+      if (!prose.length) return;
+      blocks.push({ type: 'paragraph', text: prose.join('\n') });
+      prose = [];
+    };
+    const flushList = () => {
+      if (!list) return;
+      blocks.push(list);
+      list = null;
+    };
+
+    for (const line of lines) {
+      const orderedMatch = line.match(/^(\d+)\.\s+(.*)$/);
+      const bulletMatch = line.match(/^[-•]\s+(.*)$/);
+      if (orderedMatch) {
+        flushProse();
+        if (!list || list.type !== 'ordered') {
+          flushList();
+          list = { type: 'ordered', items: [] };
+        }
+        list.items.push({ number: orderedMatch[1], text: orderedMatch[2] });
+      } else if (bulletMatch) {
+        flushProse();
+        if (!list || list.type !== 'unordered') {
+          flushList();
+          list = { type: 'unordered', items: [] };
+        }
+        list.items.push({ text: bulletMatch[1] });
+      } else {
+        flushList();
+        prose.push(line);
+      }
+    }
+    flushProse();
+    flushList();
+  }
+  return blocks;
+}
+
 function isSourceActive(source, selected) {
   return Boolean(
     selected &&
     selected.path === source.path &&
     selected.range?.[0] === source.start_line &&
     selected.range?.[1] === source.end_line
+  );
+}
+
+function SourceItem({ source, openSource, children, heading = false, description, active = false }) {
+  const lines = source.start_line === source.end_line
+    ? String(source.start_line)
+    : `${source.start_line}–${source.end_line}`;
+
+  const slash = source.path.lastIndexOf('/');
+  const folder = source.path.slice(0, slash + 1);
+  const fileName = source.path.slice(slash + 1);
+
+  return (
+    <li className="question-source" data-active={active ? 'true' : undefined}>
+      <a className="command question-file-link" href={source.file_url}
+        aria-current={active ? 'location' : undefined}
+        onClick={(event) => followLink(event, openSource)}>
+        <Icon name="file" />
+        {heading
+          ? <h3 className="search-result-title">{source.path}</h3>
+          : <span className="question-source-label">
+              <code className="question-source-path"><span className="question-source-file">{fileName}</span>{folder && <span className="question-source-folder">{folder}</span>}</code>
+            </span>}
+        <code className="question-source-lines">{lines}</code>
+      </a>
+      {description ? <p className="guide-description">{description}</p> : null}
+      <a className="command github-link question-github-link" href={source.github_url}
+         target="_blank" rel="noopener noreferrer" aria-label={`Открыть на GitHub ${source.path}, строки ${lines}`}>
+        <span className="github-label">GitHub</span><Icon name="external" />
+      </a>
+      {children}
+    </li>
   );
 }
 
@@ -514,7 +594,12 @@ export function HistoryEntries({ entries, openSource, selected, onRetry = null, 
   ));
 }
 
-export function MapEntries({ groups, openSource, roles = null }) {
+export function MapEntries({ groups, openSource, graphDemo = false, roles = null }) {
+  if (!graphDemo) {
+    return groups.map(({ name, description, sources }, index) => (
+      <Entry key={`${name}-${index}`} title={name} text={description} sources={sources} openSource={openSource} />
+    ));
+  }
   return groups.map(({ name, description, sources }, index) => (
     <CollapsibleMapSection key={`${name}-${index}`} title={name} count={sources.length} description={description} defaultOpen={index < 3}>
       <ul className="map-rows" role="list">
@@ -526,7 +611,14 @@ export function MapEntries({ groups, openSource, roles = null }) {
   ));
 }
 
-export function SearchResults({ hits, openSource, roles = null }) {
+export function SearchResults({ hits, openSource, graphDemo = false, roles = null }) {
+  if (!graphDemo) {
+    return hits.map((hit) => (
+      <SourceItem key={hit.file_url} source={hit} openSource={openSource} heading>
+        <pre className="search-preview"><code><Fragments parts={hit.fragments} /></code></pre>
+      </SourceItem>
+    ));
+  }
   return hits.map((hit) => {
     const lines = hit.start_line === hit.end_line ? String(hit.start_line) : `${hit.start_line}–${hit.end_line}`;
     const slash = hit.path.lastIndexOf('/');
@@ -637,7 +729,24 @@ const guideSections = [
   ['reading_order', 'Порядок чтения', 'ol'],
 ];
 
-export function GuideResults({ guide, openSource, roles = null }) {
+export function GuideResults({ guide, openSource, graphDemo = false, roles = null }) {
+  if (!graphDemo) {
+    return guideSections.map(([key, title, List]) => {
+      const items = guide[key];
+      if (!items.length) return null;
+
+      return (
+        <section className="question-entry" key={key}>
+          <h3>{title === 'Ключевые модули' ? 'Центральные модули' : title}</h3>
+          <List className="question-sources" role="list">
+            {items.map(({ source, description }) => (
+              <SourceItem key={source.file_url} source={source} openSource={openSource} description={description} />
+            ))}
+          </List>
+        </section>
+      );
+    });
+  }
   const allPaths = guideSections.flatMap(([key]) => (guide[key] ?? []).map((item) => item.source.path));
   const shared = commonFolderPrefix(allPaths);
   return guideSections.map(([key, title, List]) => {

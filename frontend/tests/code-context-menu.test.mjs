@@ -37,16 +37,6 @@ test('detectPythonSymbol identifies selected class or enclosing Class.method', (
   assert.equal(detectPythonSymbol(samplePython, 1, 1), '');
 });
 
-test('detectPythonSymbol names only the function that holds the line', () => {
-  const at = (code, line) => detectPythonSymbol(code, line, line);
-  assert.equal(at('def a():\n    pass\n\nX = 1', 4), '');
-  assert.equal(at('def a():\n    pass\nif b:\n    c()', 4), '');
-  assert.equal(at('class A:\n    pass\ndef f():\n    def g():\n        return 1', 5), 'g');
-  assert.equal(at('def f(\n    a,\n):\n    if a:\n# note\n        b()', 6), 'f');
-  assert.equal(at('def f(\n    a,\n):\n    pass', 3), 'f');
-  assert.equal(at('def a():\n    pass\nX = [\n    1,\n]', 5), '');
-});
-
 test('buildAskPrompt produces compact token-efficient references without pasting code', () => {
   assert.equal(formatLineLocation('src/signer.py', 3, 8), 'src/signer.py:3–8');
   assert.equal(formatLineLocation('src/signer.py', 8, 8), 'src/signer.py:8');

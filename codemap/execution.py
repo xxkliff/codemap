@@ -1,8 +1,8 @@
 """Order in which a program runs: which function calls which, starting from an entry point."""
 import ast
-from collections.abc import Iterator
 from dataclasses import dataclass, field
 
+from codemap import dependencies
 from codemap.guide import _ENTRY_FILENAMES, _ENTRY_FUNCTIONS, _is_main_guard, _is_test
 from pathlib import PurePosixPath
 from codemap.repository import SourceFile
@@ -74,32 +74,40 @@ def _end(node: ast.AST) -> int:
     return getattr(node, "end_lineno", None) or node.lineno
 
 
-def _inside(body: list[ast.stmt], skip: tuple[type[ast.AST], ...]) -> Iterator[ast.AST]:
-    """Nodes in the order of the text, without entering `skip`. A loop, because a long expression is deeper than the call stack."""
-    waiting: list[ast.AST] = [*reversed(body)]
-    while waiting:
-        node = waiting.pop()
-        if not isinstance(node, skip):
-            yield node
-            waiting.extend(reversed(list(ast.iter_child_nodes(node))))
-
-
 def _calls(body: list[ast.stmt]) -> list[ast.Call]:
     """Calls of one body in execution order; inner calls run before the call that takes them as arguments."""
-    # Exceptions are built only when something goes wrong, so a raise is not part of the normal run.
-    skip = (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda, ast.Raise)
-    found = [node for node in _inside(body, skip) if isinstance(node, ast.Call)]
+    found: list[ast.Call] = []
+
+    def visit(node: ast.AST) -> None:
+        # Exceptions are built only when something goes wrong, so a raise is not part of the normal run.
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda, ast.Raise)):
+            return
+        if isinstance(node, ast.Call):
+            found.append(node)
+        for child in ast.iter_child_nodes(node):
+            visit(child)
+
+    for statement in body:
+        visit(statement)
     return sorted(found, key=lambda call: (_end(call), getattr(call, "end_col_offset", 0) or 0))
 
 
 def _aliases(body: list[ast.stmt]) -> dict[str, list[str]]:
     """`parser = parse_csv` (maybe in several branches): calls of `parser` may run any of the assigned names."""
     found: dict[str, list[str]] = {}
-    for node in _inside(body, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda)):
+
+    def visit(node: ast.AST) -> None:
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda)):
+            return
         if isinstance(node, ast.Assign) and isinstance(node.value, ast.Name):
             for target in node.targets:
                 if isinstance(target, ast.Name) and node.value.id not in found.setdefault(target.id, []):
                     found[target.id].append(node.value.id)
+        for child in ast.iter_child_nodes(node):
+            visit(child)
+
+    for statement in body:
+        visit(statement)
     return found
 
 
@@ -134,7 +142,7 @@ def _roots(modules: dict[str, _Module]) -> list[_Root]:
             body = [node for node in module.tree.body if not isinstance(node, (ast.Import, ast.ImportFrom, ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))]
             if guard is not None:
                 body = guard.body
-            roots.append(_Root(Entry(f"{path}::", path, f"{path} — запуск пакета"), path, "", 1, _end(module.tree.body[-1]) if module.tree.body else 1, body))
+            roots.append(_Root(Entry(f"{path}::", path, f"{path} — запуск пакета"), path, "", 1, len(module.tree.body) and _end(module.tree.body[-1]), body))
         elif guard is not None:
             roots.append(_Root(Entry(f"{path}::", path, f"{path} — запуск файла"), path, "", guard.lineno, _end(guard), guard.body))
         elif name in _ENTRY_FILENAMES:
@@ -233,7 +241,7 @@ def execution(
             else:
                 body = node.body
         steps.append(FlowStep(
-            index=len(steps) + 1, depth=depth, path=key[0], name=key[1],
+            index=len(steps) + 1, depth=depth, path=key[0], name=key[1] if kind != "class" else key[1],
             kind=kind, start=node.lineno, end=_end(node), caller_path=caller_path, caller=caller,
             call_line=call_line, doc=_doc(node), repeated=repeated,
         ))
@@ -244,11 +252,18 @@ def execution(
         aliases = _aliases(body)
         for call in _calls(body):
             for key in resolve(call, path, owner, aliases):
+                if len(steps) >= MAX_STEPS:
+                    truncated_now()
+                    return
                 if key in stack:
                     continue
                 added, inner, inner_owner = add(depth, key, path, caller, call.lineno)
                 if added and inner:
                     walk(inner, key[0], inner_owner, depth + 1, key[1], (*stack, key))
+
+    def truncated_now() -> None:
+        nonlocal truncated
+        truncated = True
 
     steps.append(FlowStep(index=1, depth=0, path=root.path, name=root.name or "<запуск>", kind="entry",
                           start=root.start, end=root.end, doc=_doc(modules[root.path].tree) if not root.name else ""))

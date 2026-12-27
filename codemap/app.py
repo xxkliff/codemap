@@ -7,13 +7,9 @@ from collections.abc import Callable, Iterator
 from contextlib import asynccontextmanager, contextmanager, suppress
 from dataclasses import dataclass, field
 from hashlib import sha256
-from ipaddress import ip_address
-from itertools import accumulate
 from pathlib import Path
 from urllib.parse import urlsplit
-from threading import Lock
 from typing import Annotated, Literal
-from weakref import WeakValueDictionary
 
 from fastapi import FastAPI, Form, HTTPException, Query, Request, Response
 from fastapi.encoders import jsonable_encoder
@@ -24,7 +20,6 @@ from pydantic import BaseModel, Field, StringConstraints, ValidationError
 from pygments.lexers.python import PythonLexer
 from pygments.token import Comment, Keyword, Name, Number, Operator, String
 from starlette.concurrency import run_in_threadpool
-from starlette.datastructures import Headers
 
 from codemap import dependencies, deepwiki, execution, guide, import_jobs, launcher, qa, repository, route, search, storage, subscription
 from codemap import overview as graph_overview
@@ -397,9 +392,6 @@ PLANNED_CHUNK_LIMIT = 10
 PLANNED_PATH_CHUNKS = 3
 DETAILED_CHUNK_LIMIT = 16
 DETAILED_PATH_CHUNKS = 4
-# Characters of code: fragments chosen for the question are longer than the openings of files, so their number alone is no limit.
-PLANNED_CODE_SIZE = 8000
-DETAILED_CODE_SIZE = 12500
 NEIGHBOR_FILES = 5
 NEIGHBOR_CHUNKS = 2
 HISTORY_TURNS = 3
@@ -436,21 +428,17 @@ def planned_chunks(database, question, found, dialogue=None):
         return None
     known = set(paths)
     chosen = [path for path in dict.fromkeys(plan.paths) if path in known]
-    subject = qa.search_query(search_text(question.question, dialogue or []), plan.keywords)
-    by_path = storage.chunks_for_paths(database, question.repository, question.sha, chosen, per_path, subject)
+    by_path = storage.chunks_for_paths(database, question.repository, question.sha, chosen, per_path)
     words = qa.search_query(" ".join(plan.keywords))
     by_words = (
         storage.search_snapshot(database, question.repository, question.sha, words, limit=4, include_bases=False)
         if words else []
     )
-    neighbors = neighbor_chunks(database, question, chosen, subject) if detailed else []
-    chunks = list(dict.fromkeys([*found[:3], *by_path, *neighbors, *by_words, *found[3:]]))[:limit]
-    sizes = accumulate(len(chunk.text) for chunk in chunks)
-    room = DETAILED_CODE_SIZE if detailed else PLANNED_CODE_SIZE
-    return [chunk for index, (chunk, size) in enumerate(zip(chunks, sizes)) if size <= room or index == 0]
+    neighbors = neighbor_chunks(database, question, chosen) if detailed else []
+    return list(dict.fromkeys([*found[:3], *by_path, *neighbors, *by_words, *found[3:]]))[:limit]
 
 
-def neighbor_chunks(database, question, chosen, subject):
+def neighbor_chunks(database, question, chosen):
     """Фрагменты файлов, которые выбранные файлы импортируют (на два шага вглубь): по ним видно, как работа передаётся дальше."""
     if not chosen:
         return []
@@ -467,28 +455,8 @@ def neighbor_chunks(database, question, chosen, subject):
                     following.append(edge.target)
         frontier = following
     return storage.chunks_for_paths(
-        database, question.repository, question.sha, targets[:NEIGHBOR_FILES], NEIGHBOR_CHUNKS, subject,
+        database, question.repository, question.sha, targets[:NEIGHBOR_FILES], NEIGHBOR_CHUNKS,
     )
-
-
-def merge_overlaps(chunks: list[storage.SearchChunk]) -> list[storage.SearchChunk]:
-    """Склеивает пересекающиеся окна одного файла: модель видит каждую строку один раз и код без разрыва.
-
-    Склеенный фрагмент получает id и место самого важного из своих окон.
-    """
-    order = {chunk.id: index for index, chunk in enumerate(chunks)}
-    merged: list[storage.SearchChunk] = []
-    for chunk in sorted(chunks, key=lambda item: (item.path, item.start_line)):
-        last = merged[-1] if merged else None
-        if last is None or last.path != chunk.path or chunk.start_line > last.end_line:
-            merged.append(chunk)
-            continue
-        new_lines = chunk.text.split("\n")[last.end_line - chunk.start_line + 1:]
-        merged[-1] = storage.SearchChunk(
-            min(last.id, chunk.id, key=order.__getitem__), last.path, last.start_line,
-            max(last.end_line, chunk.end_line), "\n".join([last.text, *new_lines]),
-        )
-    return sorted(merged, key=lambda chunk: order[chunk.id])
 
 
 def import_links(database, question, chunks):
@@ -659,7 +627,6 @@ def question_steps(
             yield ("stage", "generating")
             gen_started = time.monotonic()
             yield record(TraceStep(id="generating", label="Готовлю ответ", status="running"))
-            chunks = merge_overlaps(chunks)
             if detailed:
                 links = import_links(database, question, chunks)
                 result = qa.ask_ollama(question.question, chunks, history=dialogue, links=links)
@@ -741,8 +708,8 @@ def question_stream(request: Request, question: QuestionRequest, database: Path)
         yield event("error", {"message": error.detail, "code": code, "trace": error_trace.model_dump()})
 
 
-def build_repository_map(database: Path, snapshot: SnapshotIdentity, *, fresh: bool = False) -> list[storage.MapGroup]:
-    existing = None if fresh else storage.saved_map(database, snapshot.repository, snapshot.sha)
+def build_repository_map(database: Path, snapshot: SnapshotIdentity) -> list[storage.MapGroup]:
+    existing = storage.saved_map(database, snapshot.repository, snapshot.sha)
     if existing is not None:
         return existing
     chunks = storage.map_chunks(database, snapshot.repository, snapshot.sha)
@@ -756,7 +723,7 @@ def build_repository_map(database: Path, snapshot: SnapshotIdentity, *, fresh: b
         if not sources:
             raise HTTPException(502, "Не удалось проверить источники карты. Повторите построение.")
         groups.append(storage.MapGroup(group.name, group.description, sources))
-    return storage.save_map(database, snapshot.repository, snapshot.sha, groups, replace=fresh)
+    return storage.save_map(database, snapshot.repository, snapshot.sha, groups)
 
 
 def map_response(
@@ -797,43 +764,25 @@ def deepwiki_answer(payload: DeepWikiRequest, database: Path) -> DeepWikiRespons
     )
 
 
-_asking: WeakValueDictionary[tuple[str, ...], Lock] = WeakValueDictionary()
-_asking_guard = Lock()
-
-
-def asking(*key: str) -> Lock:
-    """Общий замок одинаковых запросов: второй ждёт первого и берёт его ответ, а не спрашивает модель сам."""
-    with _asking_guard:
-        lock = _asking.get(key)
-        if lock is None:
-            lock = _asking[key] = Lock()
-        return lock
-
-
 def insight_answer(
-    database: Path, snapshot: SnapshotIdentity, request: Request, response: Response, answer_type: type[BaseModel],
+    database: Path, snapshot: SnapshotIdentity, response: Response, answer_type: type[BaseModel],
     model: type[BaseModel], prepare: Callable[[], tuple[str, Callable[[], BaseModel]]],
 ):
     """Общий порядок всех объяснений ИИ: проверить модель, взять сохранённое, иначе спросить и сохранить.
 
     prepare возвращает место объяснения в кэше и функцию, которая спрашивает модель, если там пусто.
-    POST спрашивает модель заново; прежнее объяснение заменяется, только если она ответила.
     """
     response.headers["Cache-Control"] = "no-store"
     if problem := qa.provider_problem():
         return answer_type(available=False, reason=f"Описание от ИИ недоступно. {problem}")
     with snapshot_errors():
         key, ask = prepare()
-        fresh = request.method == "POST"
-        # The page cancels a request when another file is chosen, but the model still answers it: that answer is not wasted.
-        with asking(str(database), snapshot.repository, snapshot.sha, key):
-            saved = None if fresh else storage.saved_insight(database, snapshot.repository, snapshot.sha, key)
-            if saved is not None:
-                return answer_type(available=True, insight=model.model_validate_json(saved))
-            with qa.reuse_answers(database, snapshot.repository, fresh=fresh):
-                insight = ask()
-            storage.save_insight(database, snapshot.repository, snapshot.sha, key, insight.model_dump_json())
-            return answer_type(available=True, insight=insight)
+        saved = storage.saved_insight(database, snapshot.repository, snapshot.sha, key)
+        if saved is not None:
+            return answer_type(available=True, insight=model.model_validate_json(saved))
+        insight = ask()
+        storage.save_insight(database, snapshot.repository, snapshot.sha, key, insight.model_dump_json())
+        return answer_type(available=True, insight=insight)
 
 
 def block_key(kind: str, name: str, blocks: list[graph_overview.FileGroup]) -> str:
@@ -858,12 +807,9 @@ def route_response(request: Request, snapshot: SnapshotIdentity, database: Path,
         if saved is None:
             if not files:
                 return RouteResponse(available=False, reason="В снимке нет Python-файлов: проходить по коду нечего.")
-            with asking(str(database), snapshot.repository, snapshot.sha, ROUTE_KEY):
-                saved = None if fresh else storage.saved_insight(*identity, ROUTE_KEY)
-                if saved is None:
-                    content = route.build(snapshot.repository, snapshot.sha, storage.snapshot_readme(*identity), files)
-                    storage.save_insight(*identity, ROUTE_KEY, content.model_dump_json())
-        if saved is not None:
+            content = route.build(snapshot.repository, snapshot.sha, storage.snapshot_readme(*identity), files)
+            storage.save_insight(*identity, ROUTE_KEY, content.model_dump_json())
+        else:
             content = route.RouteContent.model_validate_json(saved)
 
     by_path = {file.path: file for file in files}
@@ -885,28 +831,6 @@ def route_response(request: Request, snapshot: SnapshotIdentity, database: Path,
     return RouteResponse(available=True, route=RouteView(**content.model_dump(exclude={"steps"}), steps=steps))
 
 
-def own_host(host: str) -> bool:
-    """Чужой сайт может направить своё имя на 127.0.0.1 и читать ответы CodeMap из браузера (DNS rebinding).
-
-    Поэтому имя с точкой из интернета не принимается; IP-адрес, localhost и имя компьютера без точки так подделать нельзя.
-    """
-    try:
-        name = (urlsplit(f"//{host}").hostname or "").rstrip(".")
-        return "." not in name or name.endswith(".localhost") or bool(ip_address(name))
-    except ValueError:
-        return False
-
-
-class OwnHost:
-    def __init__(self, app):
-        self.app = app
-
-    async def __call__(self, scope, receive, send):
-        if scope["type"] == "http" and not own_host(Headers(scope=scope).get("host", "")):
-            return await Response("Неизвестный адрес сайта.", 400)(scope, receive, send)
-        await self.app(scope, receive, send)
-
-
 def create_app(database: Path = DEFAULT_DATABASE) -> FastAPI:
     @asynccontextmanager
     async def lifespan(application: FastAPI):
@@ -919,18 +843,14 @@ def create_app(database: Path = DEFAULT_DATABASE) -> FastAPI:
             saved = await run_in_threadpool(storage.app_setting, database, f"llm_options_{name}")
             if saved:
                 subscription.choose(name, *saved.split(" ", 1))
-        qa.count_usage(database)
         jobs = application.state.import_jobs = import_jobs.ImportJobs(database)
         try:
             yield
         finally:
-            qa.count_usage(None)
             await run_in_threadpool(jobs.close)
             await run_in_threadpool(subscription.close)
 
     app = FastAPI(title="CodeMap", lifespan=lifespan)
-
-    app.add_middleware(OwnHost)
     static_files = PACKAGE / "static"
     asset_revision = sha256(b"".join(
         asset.read_bytes() for asset in sorted(static_files.iterdir()) if asset.suffix in {".css", ".js", ".mjs"}
@@ -1105,12 +1025,8 @@ def create_app(database: Path = DEFAULT_DATABASE) -> FastAPI:
     ) -> SearchResponse:
         response.headers["Cache-Control"] = "no-store"
         with snapshot_errors():
-            # The search by meaning does not use extra words, so the model is asked for them only when that search has failed.
-            extra = [] if query.mode == "semantic" else model_keywords(query)
+            extra = model_keywords(query)
             retrieval = search.retrieve(database, query.repository, query.sha, query.query, mode=query.mode, extra=extra)
-            if retrieval.fallback and not extra and (extra := model_keywords(query)):
-                hits = search.find(database, query.repository, query.sha, query.query, extra=extra)
-                retrieval = search.Retrieval(hits, "text", fallback=True)
             chunks = retrieval.hits
             storage.check_snapshot(database, query.repository, query.sha)
         ranges = [storage.SourceRange(chunk.path, chunk.start_line, chunk.end_line) for chunk in chunks]
@@ -1148,11 +1064,9 @@ def create_app(database: Path = DEFAULT_DATABASE) -> FastAPI:
         return map_response(request, snapshot, groups or [])
 
     @app.post("/map", response_model=RepositoryMapResponse)
-    def generate_repository_map(
-        request: Request, snapshot: SnapshotIdentity, fresh: bool = False,
-    ) -> RepositoryMapResponse:
-        with snapshot_errors(), asking(str(database), snapshot.repository, snapshot.sha, "map"):
-            groups = build_repository_map(database, snapshot, fresh=fresh)
+    def generate_repository_map(request: Request, snapshot: SnapshotIdentity) -> RepositoryMapResponse:
+        with snapshot_errors():
+            groups = build_repository_map(database, snapshot)
         return map_response(request, snapshot, groups)
 
     @app.get("/map/import-graph", response_model=ImportGraphResponse)
@@ -1209,7 +1123,7 @@ def create_app(database: Path = DEFAULT_DATABASE) -> FastAPI:
     ) -> GraphOverviewResponse:
         """Названия, роли, группы и порядок чтения для графа: их определяет ИИ, результат сохраняется."""
         response.headers["Cache-Control"] = "no-store"
-        with snapshot_errors(), asking(str(database), snapshot.repository, snapshot.sha, "graph-overview"):
+        with snapshot_errors():
             saved = storage.saved_graph_overview(database, snapshot.repository, snapshot.sha)
             old = graph_overview.GraphOverview.model_validate_json(saved) if saved is not None else None
             if old is not None and old.version >= graph_overview.OVERVIEW_VERSION:
@@ -1222,8 +1136,7 @@ def create_app(database: Path = DEFAULT_DATABASE) -> FastAPI:
                 )
             files = storage.snapshot_python_files(database, snapshot.repository, snapshot.sha)
             try:
-                with qa.reuse_answers(database, snapshot.repository):
-                    result = graph_overview.build_overview(files, dependencies.import_edges(files))
+                result = graph_overview.build_overview(files, dependencies.import_edges(files))
             except (qa.ModelUnavailable, qa.InvalidModelResponse):
                 if old is None:
                     raise
@@ -1322,12 +1235,6 @@ def create_app(database: Path = DEFAULT_DATABASE) -> FastAPI:
     def get_llm_status(response: Response) -> dict:
         response.headers["Cache-Control"] = "no-store"
         return qa.provider_status()
-
-    @app.get("/llm/usage")
-    def get_llm_usage(response: Response) -> list[dict]:
-        """Сколько токенов ушло на каждый вид запросов за всё время."""
-        response.headers["Cache-Control"] = "no-store"
-        return storage.model_usage(database)
 
     @app.put("/llm")
     def set_llm_provider(choice: ProviderChoice, response: Response) -> dict:
@@ -1431,9 +1338,8 @@ def create_app(database: Path = DEFAULT_DATABASE) -> FastAPI:
         return qa.provider_status()
 
     @app.get("/map/file-insight", response_model=FileInsightResponse)
-    @app.post("/map/file-insight", response_model=FileInsightResponse)
     def get_file_insight(
-        request: Request, response: Response, snapshot: Annotated[SnapshotIdentity, Query()],
+        response: Response, snapshot: Annotated[SnapshotIdentity, Query()],
         path: Annotated[str, Query(min_length=1, max_length=300)],
     ) -> FileInsightResponse:
         def ask() -> qa.ModelInsight:
@@ -1450,13 +1356,12 @@ def create_app(database: Path = DEFAULT_DATABASE) -> FastAPI:
             return insight.model_copy(update={"parts": [part for part in insight.parts if part.name in known]})
 
         return insight_answer(
-            database, snapshot, request, response, FileInsightResponse, qa.ModelInsight, lambda: (path, ask),
+            database, snapshot, response, FileInsightResponse, qa.ModelInsight, lambda: (path, ask),
         )
 
     @app.get("/map/block-insight", response_model=BlockInsightResponse)
-    @app.post("/map/block-insight", response_model=BlockInsightResponse)
     def get_block_insight(
-        request: Request, response: Response, snapshot: Annotated[SnapshotIdentity, Query()],
+        response: Response, snapshot: Annotated[SnapshotIdentity, Query()],
         name: Annotated[str, Query(min_length=1, max_length=200)],
     ) -> BlockInsightResponse:
         """Подробное описание одного блока карты. Блоки берутся из сохранённого обзора графа."""
@@ -1473,12 +1378,11 @@ def create_app(database: Path = DEFAULT_DATABASE) -> FastAPI:
             # Block descriptions are kept next to file descriptions; no file of a snapshot has such a path.
             return block_key("block", name, groups.groups), ask
 
-        return insight_answer(database, snapshot, request, response, BlockInsightResponse, qa.ModelBlockInsight, prepare)
+        return insight_answer(database, snapshot, response, BlockInsightResponse, qa.ModelBlockInsight, prepare)
 
     @app.get("/map/edge-insight", response_model=LinkInsightResponse)
-    @app.post("/map/edge-insight", response_model=LinkInsightResponse)
     def get_edge_insight(
-        request: Request, response: Response, snapshot: Annotated[SnapshotIdentity, Query()],
+        response: Response, snapshot: Annotated[SnapshotIdentity, Query()],
         source: Annotated[str, Query(min_length=1, max_length=300)],
         target: Annotated[str, Query(min_length=1, max_length=300)],
     ) -> LinkInsightResponse:
@@ -1494,14 +1398,13 @@ def create_app(database: Path = DEFAULT_DATABASE) -> FastAPI:
             return graph_overview.describe_edge(groups, edge, by_path[source], by_path[target])
 
         return insight_answer(
-            database, snapshot, request, response, LinkInsightResponse, qa.ModelLinkInsight,
+            database, snapshot, response, LinkInsightResponse, qa.ModelLinkInsight,
             lambda: (f"edge:{source}>{target}", ask),
         )
 
     @app.get("/map/link-insight", response_model=LinkInsightResponse)
-    @app.post("/map/link-insight", response_model=LinkInsightResponse)
     def get_link_insight(
-        request: Request, response: Response, snapshot: Annotated[SnapshotIdentity, Query()],
+        response: Response, snapshot: Annotated[SnapshotIdentity, Query()],
         source: Annotated[str, Query(min_length=1, max_length=200)],
         target: Annotated[str, Query(min_length=1, max_length=200)],
     ) -> LinkInsightResponse:
@@ -1525,7 +1428,7 @@ def create_app(database: Path = DEFAULT_DATABASE) -> FastAPI:
 
             return block_key("link", f"{source}>{target}", [blocks[source], blocks[target]]), ask
 
-        return insight_answer(database, snapshot, request, response, LinkInsightResponse, qa.ModelLinkInsight, prepare)
+        return insight_answer(database, snapshot, response, LinkInsightResponse, qa.ModelLinkInsight, prepare)
 
     @app.post("/import", response_class=HTMLResponse)
     def import_snapshot(request: Request, url: Annotated[str, Form()] = ""):

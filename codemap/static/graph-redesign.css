@@ -1,5 +1,5 @@
 /* ===== Iteration 3: Zed Grey Surface Hierarchy, Continuous Tabs, Unified Toolbar & Delta/Claude Composer ===== */
-/* Workspace palette, shared by the start page. */
+/* Workspace palette. This stylesheet is enabled only for an open repository. */
 :root[data-theme='dark'] {
   color-scheme: dark;
   --toolbar: #212126;
@@ -27,6 +27,8 @@
   --role-middle: #8fcfaa; --role-middle-bg: #23332d;
   --role-test: #b9a6dc; --role-test-bg: #322a40;
   --role-alone: #a3a79d; --role-alone-bg: #2b2d31;
+  --graph-muted-node-opacity: .78;
+  --graph-muted-edge-opacity: .74;
 }
 
 :root[data-theme='dark'] :is(.copy-feedback:has(.copy-status:not(:empty)), .repository-switch .import-panel) {
@@ -135,6 +137,7 @@
   --shadow-md: 0 10px 28px rgb(24 24 27 / .14), 0 2px 6px rgb(24 24 27 / .06);
 
   /* Code syntax & citation tokens (Light theme) */
+  --code-form-bg: #f5f6f9;
   --inline-code-bg: #eceef2;
   --gutter-ink: #8a92a1;
   --cite-rail: #1d5bd6;
@@ -174,6 +177,7 @@
   --frost-send-disabled-bg: rgb(24 36 56 / 0.08);
   --frost-send-disabled-border: rgb(24 36 56 / 0.12);
   --frost-send-disabled-fg: rgb(24 36 56 / 0.36);
+  --snow-tint: #ffffff;
   --snow-stop-0: #ffffff;
   --snow-stop-1: #f8fbff;
   --snow-stop-2: #edf4fc;
@@ -192,6 +196,7 @@
   --g-radius-sm: 5px;
   --g-radius-md: 6px;
   --g-radius-panel: 8px;
+  --g-radius-composer: 9px;
   --g-titlebar-h: 38px;
   --g-tabbar-h: 34px;
   --g-subbar-h: 40px;
@@ -270,6 +275,7 @@
   --shadow-md: 0 10px 28px rgb(0 0 0 / .52), 0 2px 6px rgb(0 0 0 / .32);
 
   /* Code syntax & citation tokens (Dark / Graphite / Zed themes) */
+  --code-form-bg: #18181d;
   --inline-code-bg: #26262d;
   --gutter-ink: #8f93a0;
   --cite-rail: #5c98f8;
@@ -292,6 +298,7 @@
   --frost-top: color-mix(in srgb, var(--frost-finish), var(--border-default) 26%);
   --frost-shadow: 0 2px 8px rgb(0 0 0 / 0.16);
   --frost-grain-opacity: .38;
+  --snow-tint: #ffffff;
   --snow-stop-0: #ffffff;
   --snow-stop-1: color-mix(in srgb, var(--surface-sidebar), #ffffff 94%);
   --snow-stop-2: color-mix(in srgb, var(--surface-sidebar), #f2f7ff 82%);
@@ -411,6 +418,10 @@
   grid-template-columns: minmax(0, 1fr) var(--question-width, 23.5rem);
 }
 
+.workspace[data-tree-collapsed='true'] .workbench {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 .workspace svg.icon {
   inline-size: 15px;
   block-size: 15px;
@@ -459,7 +470,6 @@
 .workspace .titlebar-left,
 .workspace .titlebar-right {
   display: flex;
-  align-self: stretch;
   align-items: center;
   gap: var(--g-space-1);
   min-width: 0;
@@ -655,16 +665,40 @@
 /* ============================================================
    2. Integrated Zed Tabs: 1px Vertical Dividers & Zero Bottom Seam
    ============================================================ */
-.workspace .titlebar-tabs {
+.workspace .center-view-bar,
+.workspace .question-heading {
+  position: relative;
   display: flex;
-  align-self: stretch;
-  min-width: 0;
+  align-items: stretch;
+  flex-wrap: nowrap;
+  min-height: var(--g-tabbar-h);
+  height: var(--g-tabbar-h);
+  padding: 0;
+  background: var(--surface-navigation);
+  border-block-end: 0;
+  gap: 0;
 }
 
-.workspace #titlebar-center-tabs {
+/* Continuous 1px bottom line sitting BEHIND active tabs */
+.workspace :is(.center-view-bar, .question-heading)::before {
+  content: '';
+  position: absolute;
+  inset-inline: 0;
+  inset-block-end: 0;
+  block-size: 1px;
+  background: var(--border-default);
+  z-index: 1;
+  pointer-events: none;
+}
+
+.workspace .center-view-bar {
   overflow-x: auto;
   overflow-y: hidden;
   scrollbar-width: none;
+}
+
+.workspace .center-view-bar::-webkit-scrollbar {
+  display: none;
 }
 
 .workspace .center-view-tabs,
@@ -735,12 +769,37 @@
   color: var(--text-primary);
 }
 
-.workspace .titlebar-tabs > .error {
+.workspace .center-view-bar > .error {
   position: relative;
   z-index: 2;
   margin: 0 var(--g-space-2);
   align-self: center;
   font-size: 12px;
+}
+
+.workspace .question-dismiss {
+  position: relative;
+  z-index: 2;
+  align-self: center;
+  margin-inline: auto 4px;
+  inline-size: 26px;
+  min-inline-size: 26px;
+  block-size: 26px;
+  min-height: 26px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--g-radius-sm);
+  background: transparent;
+  color: var(--icon-default);
+}
+
+.workspace .question-dismiss:hover {
+  background: var(--surface-hover);
+  color: var(--icon-active);
+}
+
+.workspace .question-dismiss:active {
+  background: var(--surface-pressed);
 }
 
 /* ============================================================
@@ -778,12 +837,11 @@
   flex-wrap: nowrap;
   align-items: center;
   gap: 6px;
-  /* the same height and line as the file list heading beside it */
-  min-height: var(--g-tabbar-h);
-  height: var(--g-tabbar-h);
+  min-height: var(--g-subbar-h);
+  height: var(--g-subbar-h);
   padding: 0 var(--g-space-3);
   border-block-start: 0;
-  border-block-end: 1px solid var(--border-default);
+  border-block-end: 1px solid var(--border-subtle);
   background: var(--surface-toolbar);
   pointer-events: auto;
 }
@@ -886,6 +944,13 @@
   background: transparent;
 }
 
+.workspace .graph-display-group {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 4px;
+}
+
 .workspace .graph-controls .command {
   min-height: 28px;
   height: 28px;
@@ -912,7 +977,9 @@
 
 /* Unified active state for Схема, Свободно, Номера, Модули, Help */
 .workspace .graph-controls :is(
-  .command[aria-pressed='true']
+  .command[aria-pressed='true'],
+  .graph-more[open] > summary,
+  .graph-help-button[aria-expanded='true']
 ) {
   background: var(--surface-selected);
   border-color: var(--border-default);
@@ -926,10 +993,49 @@
   color: var(--text-primary);
 }
 
+.workspace .graph-order svg.icon {
+  inline-size: 13.5px;
+  block-size: 13.5px;
+}
+
 .workspace .more-chevron {
   inline-size: 12px !important;
   block-size: 12px !important;
   color: var(--icon-default);
+}
+
+.workspace .graph-more-panel {
+  inset-block-start: calc(100% + 6px);
+  border: 1px solid var(--border-default);
+  border-radius: var(--g-radius-panel);
+  background: var(--surface-popover);
+  box-shadow: var(--shadow-md);
+  padding: var(--g-space-3);
+  gap: var(--g-space-2);
+}
+
+.workspace .graph-more-panel label {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+.workspace .graph-more-panel select {
+  background: var(--surface-input);
+  border: 1px solid var(--border-default);
+  color: var(--text-primary);
+}
+
+.workspace .graph-more-panel .command[type='submit'] {
+  border: 1px solid var(--border-default);
+  background: var(--surface-hover);
+  color: var(--text-primary);
+  font-weight: 500;
+  justify-content: center;
+}
+
+.workspace .graph-more-panel .command[type='submit']:hover {
+  background: var(--surface-selected);
 }
 
 /* Right-aligned zoom + utility groups */
@@ -947,7 +1053,10 @@
   gap: 2px;
 }
 
-.workspace .graph-zoom .command:not(.graph-fit) {
+.workspace .graph-zoom .command:not(.graph-fit),
+.workspace .graph-reset,
+.workspace .graph-inspector,
+.workspace .graph-help-button {
   inline-size: 28px;
   min-inline-size: 28px;
   padding: 0;
@@ -961,6 +1070,16 @@
 .workspace .graph-zoom .graph-fit svg.icon {
   inline-size: 14px;
   block-size: 14px;
+}
+
+.workspace .graph-reset:disabled {
+  color: var(--text-muted);
+  opacity: .42;
+  cursor: default;
+}
+
+.workspace .graph-help {
+  margin-inline-start: 0;
 }
 
 .workspace .graph-help-panel {
@@ -1503,6 +1622,39 @@
   font-weight: 400;
 }
 
+.workspace .popover-setup-chevron {
+  inline-size: 12px !important;
+  block-size: 12px !important;
+  color: var(--text-muted);
+  transition: transform var(--g-dur-hover) var(--g-ease);
+}
+
+.workspace .popover-setup-chevron.is-open {
+  transform: rotate(180deg);
+}
+
+.workspace .popover-setup-info {
+  margin: 4px 4px 2px;
+  padding: 8px;
+  border-radius: var(--g-radius-sm);
+  background: var(--surface-input);
+  color: var(--text-secondary);
+  font-size: 11.5px;
+  line-height: 1.45;
+  display: grid;
+  gap: 5px;
+}
+
+.workspace .popover-setup-info p {
+  margin: 0;
+}
+
+.workspace .popover-scope-note {
+  color: var(--text-muted);
+  border-block-start: 1px solid var(--border-subtle);
+  padding-block-start: 5px;
+}
+
 .workspace .popover-error {
   margin: 4px 8px 0;
   color: var(--status-warn);
@@ -1798,7 +1950,7 @@
   }
 }
 
-/* Narrow right panel: keep model and mode + DeepWiki + Send cleanly separated */
+/* Narrow right panel: keep model + mode + DeepWiki + Send cleanly separated */
 @container (max-width: 21.5rem) {
   .workspace .composer-picker {
     padding: 0 5px;
@@ -4857,7 +5009,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .workspace :is(.command, .tree-row, .copy-sha, .theme-toggle, .composer-picker, .popover-item, .questions-suggestion, .switch-chevron, .ui-tooltip, .ui-menu, .ui-menu-item, .ui-select-chevron, .map-section-chevron, .map-row-gh, .activity-toggle, .activity-chevron, .activity-collapse, .activity-item-link, .activity-step-dot, .question-meta-toggle, .question-meta-chevron, .question-drawer, .inline-cite, .answer-code-copy, .answer-code-expand, .question-entry.is-fresh .question-answer, .question-entry.is-fresh .question-empty-inline, .question-entry.is-fresh .question-state, .question-entry.is-fresh .question-footer) {
+  .workspace :is(.command, .tree-row, .copy-sha, .theme-toggle, .composer-picker, .popover-item, .questions-suggestion, .switch-chevron, .popover-setup-chevron, .ui-tooltip, .ui-menu, .ui-menu-item, .ui-select-chevron, .map-section-chevron, .map-row-gh, .activity-toggle, .activity-chevron, .activity-collapse, .activity-item-link, .activity-step-dot, .question-meta-toggle, .question-meta-chevron, .question-drawer, .inline-cite, .answer-code-copy, .answer-code-expand, .question-entry.is-fresh .question-answer, .question-entry.is-fresh .question-empty-inline, .question-entry.is-fresh .question-state, .question-entry.is-fresh .question-footer) {
     transition: none;
     animation: none;
   }
@@ -4867,44 +5019,5 @@
     background: none;
     color: var(--text-secondary);
     animation: none;
-  }
-}
-
-/* the header keeps its height, only the list scrolls */
-.workspace .question-tab-panel:has(> .map-header) {
-  grid-template-rows: auto minmax(0, 1fr);
-}
-
-/* The centre tabs start where the line between the file list and the centre runs, at any width of the list. */
-.workspace .titlebar-left > .repository-switch {
-  flex: none;
-  inline-size: calc(max(8rem, var(--tree-width)) - var(--g-space-3) - var(--g-space-1) - 1px);
-}
-
-.workspace .titlebar-left .repo-switch-trigger {
-  max-inline-size: calc(100% + 6px);
-}
-
-.workspace .titlebar-left .repo-title {
-  min-width: 0;
-}
-
-.workspace #titlebar-center-tabs {
-  border-inline-start: 1px solid var(--border-default);
-}
-
-/* The right tabs start where the edge of the right panel runs, as the centre ones do on the left. */
-@media (min-width: 60.01rem) {
-  .workspace .titlebar-right {
-    inline-size: calc(var(--question-tabs-width, 23.5rem) - var(--g-space-3));
-    min-inline-size: max-content;
-  }
-
-  .workspace #titlebar-panel-tabs {
-    border-inline-start: 1px solid var(--border-default);
-  }
-
-  .workspace #titlebar-panel-tabs + .titlebar-sep {
-    margin-inline-start: auto;
   }
 }

@@ -46,6 +46,7 @@ export function Icon({ name, className = '', strokeWidth = 1.25 }) {
       <path d="M7 4.375h3.5a1 1 0 0 1 1 1V9.5M4.625 6.5v4.125a1 1 0 0 0 1 1H9" />
     </>}
     {name === 'search' && <><circle cx="7.25" cy="7.25" r="4.5" /><path d="m10.75 10.75 2.75 2.75" /></>}
+    {name === 'sidebarLeft' && <><rect x="2" y="3" width="12" height="10" rx="1.5" /><path d="M6.25 3v10" /></>}
     {name === 'sidebarRight' && <><rect x="2" y="3" width="12" height="10" rx="1.5" /><path d="M9.75 3v10" /></>}
     {name === 'mode' && <circle cx="8" cy="8" r="1.6" fill="currentColor" stroke="none" />}
     {name === 'sliders' && <><circle cx="11" cy="4.25" r="1.25" /><circle cx="6" cy="8" r="1.25" /><circle cx="10" cy="11.75" r="1.25" /></>}
@@ -55,6 +56,19 @@ export function Icon({ name, className = '', strokeWidth = 1.25 }) {
   </svg>;
 }
 
+// "Инспектор" button icon: a window with a right column and a bottom strip; the filled part is where the inspector is now.
+export function InspectorIcon({ place }) {
+  return <svg className="icon inspector-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.25"
+    strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <defs><clipPath id="inspector-clip"><rect x="2" y="3" width="12" height="10" rx="2" /></clipPath></defs>
+    <g clipPath="url(#inspector-clip)" fill="currentColor" stroke="none">
+      {place === 'right' && <rect x="10" y="3" width="4" height="10" />}
+      {place === 'bottom' && <rect x="2" y="9.5" width="12" height="3.5" />}
+    </g>
+    <rect x="2" y="3" width="12" height="10" rx="2" />
+    <path d={place === 'bottom' ? 'M10 3v6.5' : place === 'right' ? 'M2 9.5h8' : 'M10 3v10M2 9.5h8'} />
+  </svg>;
+}
 
 export function Fragments({ parts }) {
   return parts.map(([tone, text], index) => <span className={tone ?? undefined} key={index}>{text}</span>);

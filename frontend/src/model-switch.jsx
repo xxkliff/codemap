@@ -2,10 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { requestJson } from './api.js';
 import { Icon, ModelLogo } from './icons.jsx';
 
-const REFRESH_MS = 3000; // while something is awaited: a sign-in or a model that is not ready
-const CALM_MS = 30000; // every check starts the programs of the subscriptions, so a ready model is asked about rarely
-const awaited = (status) => !status?.providers.find((item) => item.id === status.active)?.ready
-  || status.providers.some((item) => item.state === 'signing_in');
+const REFRESH_MS = 3000;
 const SHORT_NAMES = { cloud: 'облако', local: 'локальная' };
 // Addresses to pick from; any other OpenAI-compatible service is typed in by hand.
 const SERVICES = [
@@ -28,8 +25,6 @@ export function useModel(url, visible) {
   const [offline, setOffline] = useState(false);
   const channel = useRef(null);
   const latest = useRef(0);
-  const calm = useRef(false);
-  const checked = useRef(0);
 
   // onError: where a form shows the refusal itself, next to its fields.
   async function change(method, body, target = url, onError = setError) {
@@ -41,7 +36,7 @@ export function useModel(url, visible) {
     setNote('');
     try {
       const { data } = await requestJson(target, { method, body });
-      if (request === latest.current) { setStatus(data); calm.current = !awaited(data); }
+      if (request === latest.current) setStatus(data);
       setNote(data.note ?? '');
       channel.current?.postMessage('changed');
       return true;
@@ -51,14 +46,12 @@ export function useModel(url, visible) {
   // A background refresh never overwrites the answer to a later click.
   async function refresh() {
     const request = latest.current;
-    checked.current = Date.now();
     try {
       const { data } = await requestJson(url);
       if (request !== latest.current) return;
       setStatus(data);
       setOffline(false);
-      calm.current = !awaited(data);
-    } catch { setOffline(true); calm.current = false; /* the next refresh tries again */ }
+    } catch { setOffline(true); /* the next refresh tries again */ }
   }
 
   useEffect(() => {
@@ -74,7 +67,7 @@ export function useModel(url, visible) {
     let timer;
     let stopped = false;
     const poll = async () => {
-      if (!document.hidden && !(calm.current && Date.now() - checked.current < CALM_MS)) await refresh();
+      if (!document.hidden) await refresh();
       if (!stopped) timer = setTimeout(poll, REFRESH_MS);
     };
     poll();

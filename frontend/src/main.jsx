@@ -29,6 +29,7 @@ function App({ initial }) {
   const [view, setView] = useState(initial);
   const [narrow, setNarrow] = useState(narrowViewport.matches);
   const [panelOpen, setPanelOpen] = useState(!narrowViewport.matches);
+  const [treeOpen, setTreeOpen] = useState(true);
   const [graphTheme, setGraphTheme] = useState(currentGraphTheme);
   const [graphStats, setGraphStats] = useState(null);
   const [graphSelectedPath, setGraphSelectedPath] = useState('');
@@ -57,11 +58,7 @@ function App({ initial }) {
   currentView.current = view;
 
   useEffect(() => {
-    // A wide window has no button for a hidden panel, only the strip of a folded one.
-    const update = (event) => {
-      setNarrow(event.matches);
-      if (!event.matches) setPanelOpen(true);
-    };
+    const update = (event) => setNarrow(event.matches);
     narrowViewport.addEventListener('change', update);
     return () => narrowViewport.removeEventListener('change', update);
   }, []);
@@ -71,27 +68,13 @@ function App({ initial }) {
     if (!handle || !workspace) return;
     const rem = () => parseFloat(getComputedStyle(document.documentElement).fontSize);
     splitter.current = mountSplitter(handle, {
-      axis: 'x', sign: -1, label: 'Ширина правой панели', storageKey: 'codemap.panel-width', doubleClickFolds: true,
-      // Never narrower than its tabs in the toolbar with the buttons after them.
-      minimum: () => {
-        const bar = document.querySelector('.titlebar-right');
-        if (!bar) return Math.round(19 * rem());
-        bar.style.inlineSize = 'max-content';
-        const needed = Math.ceil(bar.getBoundingClientRect().width + 1.5 * rem());
-        bar.style.inlineSize = '';
-        return Math.max(Math.round(19 * rem()), needed);
-      },
+      axis: 'x', sign: -1, label: 'Ширина правой панели', storageKey: 'codemap.panel-width',
+      minimum: () => Math.round(19 * rem()),
       maximum: () => Math.floor(Math.min(38 * rem(), innerWidth * .45)),
       current: () => Math.round(handle.parentElement.getBoundingClientRect().width),
-      fallback: () => Math.round(23.5 * rem()), // the same as the width before anyone has changed it
+      fallback: () => Math.round(24 * rem()),
       strip: 14,
-      // The tabs in the toolbar follow the edge of the open panel. Folded, they stand where the narrowest panel puts them.
-      apply: (size, opened) => {
-        if (size === null) workspace.style.removeProperty('--question-width');
-        else workspace.style.setProperty('--question-width', `${size}px`);
-        if (opened) workspace.style.setProperty('--question-tabs-width', `${opened}px`);
-        else workspace.style.removeProperty('--question-tabs-width');
-      },
+      apply: (size) => (size === null ? workspace.style.removeProperty('--question-width') : workspace.style.setProperty('--question-width', `${size}px`)),
       // The canvas is given its widest size for the whole drag: it is cleared once, and the frame only uncovers or covers it.
       onDragStart: () => {
         const { width, height } = workspace.querySelector('.graph-canvas')?.getBoundingClientRect() ?? {};
@@ -142,6 +125,10 @@ function App({ initial }) {
   }, [snapshotKey]);
 
   useLayoutEffect(() => {
+    document.getElementById('workspace-redesign').media = snapshot ? 'all' : 'not all';
+  }, [Boolean(snapshot)]);
+
+  useLayoutEffect(() => {
     if (focusSource.current) {
       focusSource.current = false;
       const target = source.current ?? document.querySelector('.file-view .github-link');
@@ -158,13 +145,12 @@ function App({ initial }) {
       sourceReturn.current = null;
       const targets = { inspector: '#inspector-tab', questions: '#code-question', map: '#map-tab', search: '#code-search' };
       if (recent?.isConnected && recent.getClientRects().length) recent.focus({ preventScroll: true });
-      else document.querySelector(targets[activeTab])?.focus({ preventScroll: true });
+      else panel.current?.querySelector(targets[activeTab])?.focus({ preventScroll: true });
     });
   }
 
   function closePanel() {
     sourceReturn.current = null;
-    if (!narrow) { splitter.current?.fold(); return; }
     setPanelOpen(false);
     panelTrigger.current?.focus({ preventScroll: true });
   }
@@ -172,6 +158,10 @@ function App({ initial }) {
   function togglePanel() {
     if (panelOpen) closePanel();
     else openPanel();
+  }
+
+  function toggleTree() {
+    setTreeOpen((current) => !current);
   }
 
   function routeFor(params) {
@@ -257,6 +247,7 @@ function App({ initial }) {
     sourceReturn.current = null;
   }
 
+  const graphDemo = Boolean(snapshot);
   const activeProvider = llmStatus?.providers.find((item) => item.id === llmStatus.active);
   const connText = !activeProvider
     ? 'Подключение…'
@@ -265,9 +256,9 @@ function App({ initial }) {
       : shortUnavailableReason(activeProvider);
   const activePath = center === 'graph' && graphSelectedPath ? graphSelectedPath : (view.selected?.path || graphSelectedPath);
   const header = (
-    <Header {...{ view, openSnapshot, panelOpen, panelTrigger, disclosure, narrow, graphTheme, llm }}
+    <Header {...{ view, openSnapshot, panelOpen, openPanel, panelTrigger, disclosure, graphDemo, treeOpen, graphTheme, llm }}
       onGraphTheme={setGraphTheme}
-      onTogglePanel={togglePanel}
+      onToggleTree={toggleTree} onTogglePanel={togglePanel}
       pending={pendingImport} recent={recent} setRecent={setRecent}
       setPending={setPendingImport} onCatalog={(data) => setView((current) => ({ ...current, catalog: data.catalog }))} />
   );
@@ -288,15 +279,16 @@ function App({ initial }) {
       mobileView={mobileView}
       center={center}
       graphTheme={graphTheme}
+      treeOpen={treeOpen}
       header={header}
       statusbar={statusbar}
     >
       {snapshot && (
         <>
-          <Workbench key={`workbench:${snapshotKey}`} {...{ view, snapshot, center, selectCenter, openFile, showTree, source, error, graphSelectedPath }}
+          <Workbench key={`workbench:${snapshotKey}`} {...{ view, snapshot, center, selectCenter, openFile, showTree, source, error, graphDemo, treeOpen, graphSelectedPath }}
             onGraphStats={setGraphStats} onSelectGraphPath={setGraphSelectedPath} onGraphRoles={setGraphRoles} />
-          <AssistantPanel key={`panel:${snapshotKey}`} {...{ snapshot, activeTab, setActiveTab, panel, resize, narrow, llm }} urls={view.urls}
-            selected={view.selected} open={panelOpen} close={closePanel} reveal={() => { setPanelOpen(true); splitter.current?.expand(); }} openSource={openFile} roles={graphRoles} />
+          <AssistantPanel key={`panel:${snapshotKey}`} {...{ snapshot, activeTab, setActiveTab, panel, resize, narrow, graphDemo, llm }} urls={view.urls}
+            selected={view.selected} open={panelOpen} close={closePanel} openSource={openFile} roles={graphRoles} />
         </>
       )}
     </AppShell>

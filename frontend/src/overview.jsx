@@ -9,7 +9,6 @@ const count = (value, one, few, many) => `${value} ${plural(value, one, few, man
 const QUESTIONS = ['С чего начать читать этот проект?', 'Как запускается программа?', 'Какие файлы здесь самые важные?'];
 function useLoaded(active, url, snapshot) {
   const [state, setState] = useState({ data: null, error: '' });
-  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     if (!active || state.data || !url) return;
     const controller = new AbortController();
@@ -17,8 +16,8 @@ function useLoaded(active, url, snapshot) {
       .then(({ data }) => setState({ data, error: '' }))
       .catch((failure) => { if (!controller.signal.aborted) setState({ data: null, error: failure.message }); });
     return () => controller.abort();
-  }, [active, url, attempt]);
-  return { ...state, retry: () => { setState({ data: null, error: '' }); setAttempt(attempt + 1); } };
+  }, [active, url]);
+  return state.data;
 }
 
 function startText(flow, guide) {
@@ -42,16 +41,11 @@ function startText(flow, guide) {
 }
 
 export function Overview({ active, snapshot, urls, graph, roles, paths, selectCenter, openFile }) {
-  const guideLoad = useLoaded(active, urls.guide, snapshot);
-  const flowLoad = useLoaded(active, urls.flow, snapshot);
-  const guide = guideLoad.data;
-  const flow = flowLoad.data;
-  // The guide is needed for the start only when the order of calls is empty.
-  const failed = flowLoad.error ? flowLoad : !flow?.steps.length && guideLoad.error ? guideLoad : null;
-  const waiting = !failed && (!flow || (!flow.steps.length && !guide));
+  const guide = useLoaded(active, urls.guide, snapshot);
+  const flow = useLoaded(active, urls.flow, snapshot);
   const stats = useMemo(() => repoStats(paths, roles), [paths, roles]);
   const importers = useMemo(() => importerCounts(graph), [graph]);
-  const start = failed ? { title: 'Не удалось узнать, где запускается программа' } : waiting ? { title: 'Ищем, где запускается программа…' } : startText(flow, guide);
+  const start = startText(flow, guide);
   const [owner, name] = snapshot.repository.includes('/') ? snapshot.repository.split('/').slice(-2) : ['', snapshot.repository];
   const central = (guide?.central_modules ?? []).slice(0, 3);
 
@@ -70,11 +64,10 @@ export function Overview({ active, snapshot, urls, graph, roles, paths, selectCe
         <div>
           <h3 id="overview-start-title" className="overview-eyebrow">С чего начать</h3>
           <p className="overview-start-title">{start.title}</p>
-          {failed ? <p className="error" role="alert">{failed.error}</p> : <p className="overview-start-text">{start.text}</p>}
+          <p className="overview-start-text">{start.text}</p>
         </div>
         <div className="overview-actions">
           {stats.modules > 0 && <button className="command overview-primary" type="button" onClick={() => selectCenter('route')}>Пройти маршрут по проекту</button>}
-          {failed && <button className="command" type="button" onClick={failed.retry}>Повторить</button>}
           {start.url && <button className="command" type="button" onClick={() => openFile(start.url)}>Открыть {baseName(start.path)}</button>}
         </div>
       </section>

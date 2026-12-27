@@ -31,6 +31,7 @@ export function createPlaceStore(storage) {
 const SHARED = Symbol.for('codemap.inspector-place');
 const store = (globalThis[SHARED] ??= createPlaceStore(globalThis.localStorage));
 export const getPlace = store.get;
+export const setPlace = store.set;
 export const togglePlace = () => store.toggle();
 export const subscribePlace = store.subscribe;
 
